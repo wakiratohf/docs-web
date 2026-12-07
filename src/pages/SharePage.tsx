@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, onValue, ref, update } from 'firebase/database';
-import { Download, FileX, Type, ListTree, FoldHorizontal, UnfoldHorizontal, RotateCcw } from 'lucide-react';
+import { Download, FileX, Type, ListTree, FoldHorizontal, UnfoldHorizontal, RotateCcw, Pencil } from 'lucide-react';
 import { auth, db } from '../lib/firebase';
 import { sharedFolderContentWrites } from '../lib/sharedOwnerWrites';
+import { canPublicEditDoc, writePublicDocContent } from '../lib/publicEdit';
 import { useOwnerFolders } from '../hooks/useOwnerFolders';
 import { useToast } from '../context/ToastContext';
 import type { DocItem } from '../types';
@@ -12,6 +13,7 @@ import HtmlDocument from '../components/HtmlDocument';
 import PdfViewer from '../components/PdfViewer';
 import EmbedViewer from '../components/EmbedViewer';
 import MarkdownPreview from '../components/MarkdownPreview';
+import PublicDocEditor from '../components/PublicDocEditor';
 import FullscreenViewer from '../components/FullscreenViewer';
 import ThemeToggle from '../components/ThemeToggle';
 import Spinner from '../components/Spinner';
@@ -65,8 +67,8 @@ export default function SharePage() {
 
       const isUserOwner = Boolean(uid && uid === val.ownerId);
 
-      if (isUserOwner) {
-        // Chủ sở hữu xem link share: xóa cache local để ưu tiên 100% bản server
+      if (isUserOwner || canPublicEditDoc(val.document)) {
+        // Chủ sở hữu hoặc tài liệu đang cho sửa công khai: xóa cache local để ưu tiên 100% bản server
         clearStoredSharedContent(id);
         setHasLocalHighlights(false);
         setDoc(val.document);
@@ -96,6 +98,13 @@ export default function SharePage() {
   }, [applyServerPayload]);
 
   const isOwner = Boolean(currentUid && ownerId && currentUid === ownerId);
+  const canPublicEdit = canPublicEditDoc(doc);
+  const [editing, setEditing] = useState(false);
+
+  // Tự thoát chế độ chỉnh sửa nếu chủ sở hữu vừa tắt quyền sửa công khai.
+  useEffect(() => {
+    if (!canPublicEdit && editing) setEditing(false);
+  }, [canPublicEdit, editing]);
 
   // Bộ tùy chỉnh đọc công thái học (Font, Giấy ngà, Cỡ chữ, Giãn dòng, Chiều rộng)
   const { prefs, updatePrefs, resetPrefs, containerAttributes } = useReadingPreferences();
@@ -177,8 +186,18 @@ export default function SharePage() {
           );
           await update(ref(database), writes);
         })().catch(() => toastError('Lưu thất bại — kiểm tra kết nối mạng.'));
+      } else if (canPublicEditDoc(doc) && db) {
+        // 2. Tài liệu bật chế độ cho phép người khác sửa (không cần đăng nhập): lưu thẳng lên Firebase
+        originalContentRef.current = newContent;
+        clearStoredSharedContent(id);
+        setHasLocalHighlights(false);
+        void writePublicDocContent({
+          database: db,
+          doc,
+          content: newContent,
+        }).catch(() => toastError('Lưu thất bại — kiểm tra kết nối mạng.'));
       } else {
-        // 2. Nếu là NGƯỜI ĐỌC THƯỜNG: Lưu vào localStorage của trình duyệt người xem
+        // 3. Nếu là NGƯỜI ĐỌC THƯỜNG (chỉ đọc): Lưu vào localStorage của trình duyệt người xem
         if (newContent === originalContentRef.current) {
           clearStoredSharedContent(id);
           setHasLocalHighlights(false);
@@ -291,8 +310,20 @@ export default function SharePage() {
             onClose={() => setShowPrefs(false)}
           />
 
+          {/* Nút mở chế độ chỉnh sửa công khai (khi đang sửa, nút "Xem trước" nằm ngay trong thanh editor) */}
+          {state === 'ready' && doc && canPublicEdit && !editing && (
+            <button
+              type="button"
+              className="btn-icon"
+              onClick={() => setEditing(true)}
+              title="Chỉnh sửa trực tiếp nội dung tài liệu (tự động lưu)"
+            >
+              <Pencil size={16} aria-hidden="true" /> Chỉnh sửa
+            </button>
+          )}
+
           {/* Nút đặt lại bản gốc nếu người đọc thông thường có tô sáng cá nhân */}
-          {!isOwner && hasLocalHighlights && (
+          {!isOwner && !canPublicEdit && hasLocalHighlights && (
             <button
               type="button"
               className="btn-icon"
@@ -330,6 +361,13 @@ export default function SharePage() {
             >
               Chủ sở hữu · Đồng bộ tự động
             </span>
+          ) : canPublicEdit ? (
+            <span
+              className="badge badge-public-edit"
+              title="Mọi thay đổi bạn nhập sẽ tự động lưu lên server mà không cần đăng nhập"
+            >
+              Công khai · Cho phép sửa
+            </span>
           ) : (
             <span className="badge badge-shared">Chia sẻ công khai · chỉ đọc</span>
           )}
@@ -355,25 +393,34 @@ export default function SharePage() {
             <TableOfContents items={tocItems} onClose={() => setShowToc(false)} />
           )}
 
-          <FullscreenViewer label="Xem toàn màn hình">
-            {doc.type === 'pdf' ? (
-              <PdfViewer fileId={doc.content} />
-            ) : doc.type === 'embed' ? (
-              <EmbedViewer value={doc.content} />
-            ) : doc.type === 'note' ? (
-              <HtmlContent
-                value={doc.content}
-                onContentChange={handleContentChange}
-              />
-            ) : doc.type === 'html' ? (
-              <HtmlDocument value={doc.content} />
-            ) : (
-              <MarkdownPreview
-                content={doc.content}
-                onContentChange={handleContentChange}
-              />
-            )}
-          </FullscreenViewer>
+          {editing && canPublicEdit ? (
+            <PublicDocEditor
+              key={doc.id}
+              doc={doc}
+              onSaveContent={handleContentChange}
+              onDone={() => setEditing(false)}
+            />
+          ) : (
+            <FullscreenViewer label="Xem toàn màn hình">
+              {doc.type === 'pdf' ? (
+                <PdfViewer fileId={doc.content} />
+              ) : doc.type === 'embed' ? (
+                <EmbedViewer value={doc.content} />
+              ) : doc.type === 'note' ? (
+                <HtmlContent
+                  value={doc.content}
+                  onContentChange={handleContentChange}
+                />
+              ) : doc.type === 'html' ? (
+                <HtmlDocument value={doc.content} />
+              ) : (
+                <MarkdownPreview
+                  content={doc.content}
+                  onContentChange={handleContentChange}
+                />
+              )}
+            </FullscreenViewer>
+          )}
         </article>
       )}
     </div>

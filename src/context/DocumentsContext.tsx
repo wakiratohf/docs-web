@@ -17,6 +17,7 @@ import {
   getSharedAncestors,
   isValidMoveFolder,
 } from '../lib/folderTree';
+import { isPublicEditableType } from '../lib/publicEdit';
 import type {
   DocItem,
   DocumentType,
@@ -118,6 +119,8 @@ interface DocumentsState {
   updateDocument: (id: string, updates: DocUpdates) => void;
   deleteDocument: (id: string) => void;
   toggleShareDocument: (id: string) => void;
+  /** Bật/tắt chế độ cho phép người khác chỉnh sửa tài liệu không cần đăng nhập. */
+  togglePublicEditDocument: (id: string) => void;
   /** Đặt màu sticky cho tài liệu (không đụng updatedAt — chỉ là trang trí). */
   setDocumentColor: (id: string, color: StickyColor) => void;
   addFolder: (name?: string, viewType?: FolderViewType, parentId?: string) => Folder | null;
@@ -270,6 +273,66 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
     };
   }, [uid]);
 
+  // Danh sách id tài liệu đang bật chế độ cho phép khách sửa công khai.
+  // Dùng chuỗi khóa ổn định để chỉ gắn/gỡ listener khi danh sách id thực sự đổi.
+  const publicEditableDocKey = documents
+    .filter(
+      (d) =>
+        d.allowPublicEdit &&
+        isPublicEditableType(d.type) &&
+        (d.isShared || getSharedAncestors(folders, d.folderId).length > 0),
+    )
+    .map((d) => d.id)
+    .sort()
+    .join(',');
+
+  // Tự đồng bộ thay đổi do người khác (không đăng nhập) ghi lên shared/d/{id}/document
+  // về bản riêng tư users/{uid}/documents/{id} và các folder tổ tiên đang chia sẻ.
+  useEffect(() => {
+    if (!db || !uid || !publicEditableDocKey) return;
+    const ids = publicEditableDocKey.split(',');
+    const unsubs = ids.map((docId) =>
+      onValue(ref(db!, `shared/d/${docId}/document`), (snap) => {
+        const remote = snap.val() as Partial<DocItem> | null;
+        if (
+          !remote ||
+          typeof remote.content !== 'string' ||
+          typeof remote.updatedAt !== 'string'
+        ) {
+          return;
+        }
+        const cur = stateRef.current.documents.find((d) => d.id === docId);
+        if (!cur || !cur.allowPublicEdit) return;
+        const remoteTs = Date.parse(remote.updatedAt);
+        const localTs = Date.parse(cur.updatedAt);
+        const isNewer =
+          !Number.isNaN(remoteTs) && !Number.isNaN(localTs)
+            ? remoteTs > localTs
+            : remote.updatedAt > cur.updatedAt;
+        if (!isNewer || remote.content === cur.content) return;
+
+        const writes: Record<string, unknown> = {
+          [`users/${uid}/documents/${docId}/content`]: remote.content,
+          [`users/${uid}/documents/${docId}/updatedAt`]: remote.updatedAt,
+        };
+        const sharedAncestors = getSharedAncestors(stateRef.current.folders, cur.folderId);
+        for (const sf of sharedAncestors) {
+          writes[`shared/f/${sf.id}/documents/${docId}/content`] = remote.content;
+          writes[`shared/f/${sf.id}/documents/${docId}/updatedAt`] = remote.updatedAt;
+        }
+        stateRef.current.documents = stateRef.current.documents.map((d) =>
+          d.id === docId
+            ? { ...d, content: remote.content!, updatedAt: remote.updatedAt! }
+            : d,
+        );
+        commit(writes);
+      }),
+    );
+    return () => {
+      for (const unsub of unsubs) unsub();
+    };
+  }, [uid, publicEditableDocKey, commit]);
+
   const addDocument = useCallback(
     (type: DocumentType, title?: string, folderId?: string): DocItem | null => {
       if (!db || !uid) return null;
@@ -384,14 +447,22 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
         const sharedAncestors = getSharedAncestors(stateRef.current.folders, cur.folderId);
         const isFolderShared = sharedAncestors.length > 0;
         const willBeShared = cur.isShared || isFolderShared;
+        const disablePublicEdit =
+          updates.type !== undefined &&
+          !isPublicEditableType(updates.type) &&
+          Boolean(cur.allowPublicEdit);
         const merged: DocItem = {
           ...cur,
           ...updates,
           updatedAt: now,
           ...(willBeShared ? { isShared: true } : {}),
+          ...(disablePublicEdit ? { allowPublicEdit: false } : {}),
         };
         if (isFolderShared && !cur.isShared) {
           writes[`users/${uid}/documents/${id}/isShared`] = true;
+        }
+        if (disablePublicEdit) {
+          writes[`users/${uid}/documents/${id}/allowPublicEdit`] = false;
         }
         // Nếu tài liệu đang chia sẻ công khai hoặc trong folder chia sẻ, cập nhật bản sao shared/d/{id}.
         if (willBeShared) {
@@ -448,12 +519,49 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
         const merged: DocItem = { ...cur, isShared: true };
         writes[`shared/d/${id}`] = { document: merged, ownerId: uid };
       } else {
-        // Tắt chia sẻ → xóa bản công khai.
+        // Tắt chia sẻ → xóa bản công khai và tắt luôn quyền sửa công khai (nếu đang bật).
         writes[`shared/d/${id}`] = null;
+        if (cur.allowPublicEdit) {
+          writes[`users/${uid}/documents/${id}/allowPublicEdit`] = false;
+        }
       }
       commit(writes);
     },
     [uid, commit, toastInfo],
+  );
+
+  const togglePublicEditDocument = useCallback(
+    (id: string) => {
+      if (!db || !uid) return;
+      const cur = stateRef.current.documents.find((d) => d.id === id);
+      if (!cur || !isPublicEditableType(cur.type)) return;
+      const sharedAncestors = getSharedAncestors(stateRef.current.folders, cur.folderId);
+      const isShared = Boolean(cur.isShared) || sharedAncestors.length > 0;
+      if (!isShared) return;
+
+      const enabling = !cur.allowPublicEdit;
+      const merged: DocItem = { ...cur, isShared: true, allowPublicEdit: enabling };
+      const writes: Record<string, unknown> = {
+        [`users/${uid}/documents/${id}/allowPublicEdit`]: enabling,
+      };
+      if (cur.isShared) {
+        writes[`shared/d/${id}/document/allowPublicEdit`] = enabling;
+      } else {
+        writes[`users/${uid}/documents/${id}/isShared`] = true;
+        writes[`shared/d/${id}`] = { document: merged, ownerId: uid };
+      }
+      for (const sf of sharedAncestors) {
+        writes[`shared/f/${sf.id}/documents/${id}/allowPublicEdit`] = enabling;
+        if (!cur.isShared) {
+          writes[`shared/f/${sf.id}/documents/${id}/isShared`] = true;
+        }
+      }
+      stateRef.current.documents = stateRef.current.documents.map((d) =>
+        d.id === id ? merged : d,
+      );
+      commit(writes);
+    },
+    [uid, commit],
   );
 
   // Đổi màu sticky của tài liệu. Màu chỉ là trang trí (folder kiểu sticky) nên
@@ -628,6 +736,9 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
           if (docToUnshare(doc)) {
             writes[`users/${uid}/documents/${doc.id}/isShared`] = false;
             writes[`shared/d/${doc.id}`] = null;
+            if (doc.allowPublicEdit) {
+              writes[`users/${uid}/documents/${doc.id}/allowPublicEdit`] = false;
+            }
           }
         }
         for (const s of stateRef.current.skills) {
@@ -637,7 +748,9 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
           }
         }
         stateRef.current.documents = stateRef.current.documents.map((doc) =>
-          docToUnshare(doc) ? { ...doc, isShared: false } : doc,
+          docToUnshare(doc)
+            ? { ...doc, isShared: false, ...(doc.allowPublicEdit ? { allowPublicEdit: false } : {}) }
+            : doc,
         );
         stateRef.current.skills = stateRef.current.skills.map((s) =>
           skillToUnshare(s) ? { ...s, isShared: false } : s,
@@ -854,7 +967,10 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
           if (d.folderId && allFolderSet.has(d.folderId) && !stillShared(d.folderId)) {
             writes[`users/${uid}/documents/${d.id}/isShared`] = false;
             writes[`shared/d/${d.id}`] = null;
-            return { ...d, isShared: false };
+            if (d.allowPublicEdit) {
+              writes[`users/${uid}/documents/${d.id}/allowPublicEdit`] = false;
+            }
+            return { ...d, isShared: false, ...(d.allowPublicEdit ? { allowPublicEdit: false } : {}) };
           }
           return d;
         });
@@ -936,6 +1052,9 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
           writes[`users/${uid}/documents/${id}/isShared`] = false;
           writes[`shared/d/${id}`] = null;
         }
+        if (cur.allowPublicEdit) {
+          writes[`users/${uid}/documents/${id}/allowPublicEdit`] = false;
+        }
       }
       // PDF: đánh dấu "cần đồng bộ Drive" (di chuyển file sang folder Drive mới) —
       // KHÔNG làm ngay vì không có Google token tại đây. Banner sẽ lo.
@@ -952,6 +1071,7 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
         order: scope.length,
         updatedAt: now,
         isShared: willBeShared,
+        ...(!willBeShared && cur.allowPublicEdit ? { allowPublicEdit: false } : {}),
       };
       // Đồng bộ bản chia sẻ nếu tài liệu đang công khai hoặc chuyển vào folder chia sẻ.
       if (willBeShared) {
@@ -1180,6 +1300,7 @@ export function DocumentsProvider({ children }: { children: ReactNode }) {
         updateDocument,
         deleteDocument,
         toggleShareDocument,
+        togglePublicEditDocument,
         setDocumentColor,
         addFolder,
         renameFolder,

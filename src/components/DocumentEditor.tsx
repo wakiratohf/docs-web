@@ -28,6 +28,7 @@ import { getDriveAccessToken, deleteFileFromDrive } from '../lib/googleDrive';
 import { htmlToMarkdown, isMeaningfulHtml } from '../lib/htmlToMarkdown';
 import { calculateReadingStats } from '../lib/readingStats';
 import { buildFolderTreeOptions, getSharedAncestors } from '../lib/folderTree';
+import { isPublicEditableType } from '../lib/publicEdit';
 import BreadcrumbNav from './BreadcrumbNav';
 import { extractTocFromHtml, extractTocFromMarkdown } from '../lib/toc';
 import { getTasksSummary } from '../lib/taskLists';
@@ -83,6 +84,7 @@ export default function DocumentEditor({ doc }: { doc: DocItem }) {
     updateDocument,
     deleteDocument,
     toggleShareDocument,
+    togglePublicEditDocument,
     folders,
     moveDocument,
   } = useDocuments();
@@ -539,6 +541,16 @@ export default function DocumentEditor({ doc }: { doc: DocItem }) {
           isShared={Boolean(doc.isShared)}
           inherited={isFolderShared}
           inheritedFolderName={sharedAncestors[sharedAncestors.length - 1]?.name}
+          allowPublicEdit={Boolean(doc.allowPublicEdit)}
+          onTogglePublicEdit={
+            isPublicEditableType(type)
+              ? () => {
+                  window.clearTimeout(timer.current);
+                  flush();
+                  togglePublicEditDocument(doc.id);
+                }
+              : undefined
+          }
           onToggle={() => {
             window.clearTimeout(timer.current);
             flush();

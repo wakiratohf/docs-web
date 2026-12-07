@@ -23,6 +23,7 @@ import HtmlDocument from '../components/HtmlDocument';
 import PdfViewer from '../components/PdfViewer';
 import EmbedViewer from '../components/EmbedViewer';
 import MarkdownPreview from '../components/MarkdownPreview';
+import PublicDocEditor from '../components/PublicDocEditor';
 import SkillPrompts from '../components/SkillPrompts';
 import FullscreenViewer from '../components/FullscreenViewer';
 import ThemeToggle from '../components/ThemeToggle';
@@ -46,6 +47,7 @@ import {
   resolveSharedContent,
 } from '../lib/sharedContentStorage';
 import { sharedFolderContentWrites } from '../lib/sharedOwnerWrites';
+import { canPublicEditDoc, writePublicDocContent } from '../lib/publicEdit';
 import { useOwnerFolders } from '../hooks/useOwnerFolders';
 import { useToast } from '../context/ToastContext';
 
@@ -106,8 +108,13 @@ export default function SharedFolderPage() {
         // nếu file vừa bị ghi đè/sửa trên server thì tự động lấy nội dung mới nhất.
         const mergedDocs: Record<string, DocItem> = { ...val.documents };
         for (const [k, d] of Object.entries(val.documents)) {
-          const resolved = resolveSharedContent(k, d.content);
-          mergedDocs[k] = { ...d, content: resolved.content };
+          if (canPublicEditDoc(d)) {
+            clearStoredSharedContent(k);
+            mergedDocs[k] = d;
+          } else {
+            const resolved = resolveSharedContent(k, d.content);
+            mergedDocs[k] = { ...d, content: resolved.content };
+          }
         }
         setPayload({ ...val, documents: mergedDocs });
       } else {
@@ -212,8 +219,18 @@ export default function SharedFolderPage() {
           }
           await update(ref(database), writes);
         })().catch(() => toastError('Lưu thất bại — kiểm tra kết nối mạng.'));
+      } else if (canPublicEditDoc(currentDoc) && db) {
+        // 2. Tài liệu bật chế độ cho phép người khác sửa (không cần đăng nhập): lưu thẳng lên Firebase
+        originalDocsRef.current[currentDoc.id] = newContent;
+        clearStoredSharedContent(currentDoc.id);
+        void writePublicDocContent({
+          database: db,
+          doc: currentDoc,
+          content: newContent,
+          sharedFolderId: id,
+        }).catch(() => toastError('Lưu thất bại — kiểm tra kết nối mạng.'));
       } else {
-        // 2. Nếu là NGƯỜI ĐỌC THƯỜNG: Lưu vào localStorage kèm bản gốc để nhận biết khi file bị ghi đè
+        // 3. Nếu là NGƯỜI ĐỌC THƯỜNG (chỉ đọc): Lưu vào localStorage kèm bản gốc để nhận biết khi file bị ghi đè
         const original = originalDocsRef.current[currentDoc.id] ?? currentDoc.content;
         if (newContent === original) {
           clearStoredSharedContent(currentDoc.id);
@@ -254,6 +271,16 @@ export default function SharedFolderPage() {
     [payload?.documents],
   );
   const current = docId ? payload?.documents?.[docId] : undefined;
+  const canPublicEditCurrent = canPublicEditDoc(current);
+  const [editing, setEditing] = useState(false);
+
+  // Thoát chế độ sửa khi chuyển bài hoặc chủ sở hữu tắt quyền sửa công khai.
+  useEffect(() => {
+    setEditing(false);
+  }, [docId]);
+  useEffect(() => {
+    if (!canPublicEditCurrent && editing) setEditing(false);
+  }, [canPublicEditCurrent, editing]);
 
   const subfolders = useMemo(
     () =>
@@ -420,8 +447,21 @@ export default function SharedFolderPage() {
             onClose={() => setShowPrefs(false)}
           />
 
+          {/* Nút mở chế độ chỉnh sửa công khai (khi đang sửa, nút "Xem trước" nằm ngay trong thanh editor) */}
+          {state === 'ready' && current && canPublicEditCurrent && !editing && (
+            <button
+              type="button"
+              className="btn-icon"
+              onClick={() => setEditing(true)}
+              title="Chỉnh sửa trực tiếp nội dung tài liệu (tự động lưu)"
+            >
+              <Pencil size={16} aria-hidden="true" /> Chỉnh sửa
+            </button>
+          )}
+
           {/* Nút đặt lại bản gốc nếu người đọc có tô sáng cá nhân */}
           {!isOwner &&
+            !canPublicEditCurrent &&
             current &&
             current.content !== (originalDocsRef.current[current.id] ?? current.content) && (
               <button
@@ -483,6 +523,13 @@ export default function SharedFolderPage() {
                 Chủ sở hữu · Đồng bộ tự động
               </span>
             </>
+          ) : current && canPublicEditCurrent ? (
+            <span
+              className="badge badge-public-edit"
+              title="Mọi thay đổi bạn nhập sẽ tự động lưu lên server mà không cần đăng nhập"
+            >
+              Công khai · Cho phép sửa
+            </span>
           ) : (
             <span className="badge badge-shared">Chia sẻ công khai · chỉ đọc</span>
           )}
@@ -635,29 +682,38 @@ export default function SharedFolderPage() {
                   />
                 )}
 
-                <FullscreenViewer label="Xem toàn màn hình">
-                  {current.type === 'pdf' ? (
-                    <PdfViewer fileId={current.content} />
-                  ) : current.type === 'embed' ? (
-                    <EmbedViewer value={current.content} />
-                  ) : current.type === 'note' ? (
-                    <HtmlContent
-                      value={current.content}
-                      onContentChange={(newContent) =>
-                        handleDocContentChange(current, newContent)
-                      }
-                    />
-                  ) : current.type === 'html' ? (
-                    <HtmlDocument value={current.content} />
-                  ) : (
-                    <MarkdownPreview
-                      content={current.content}
-                      onContentChange={(newContent) =>
-                        handleDocContentChange(current, newContent)
-                      }
-                    />
-                  )}
-                </FullscreenViewer>
+                {editing && canPublicEditCurrent ? (
+                  <PublicDocEditor
+                    key={current.id}
+                    doc={current}
+                    onSaveContent={(newContent) => handleDocContentChange(current, newContent)}
+                    onDone={() => setEditing(false)}
+                  />
+                ) : (
+                  <FullscreenViewer label="Xem toàn màn hình">
+                    {current.type === 'pdf' ? (
+                      <PdfViewer fileId={current.content} />
+                    ) : current.type === 'embed' ? (
+                      <EmbedViewer value={current.content} />
+                    ) : current.type === 'note' ? (
+                      <HtmlContent
+                        value={current.content}
+                        onContentChange={(newContent) =>
+                          handleDocContentChange(current, newContent)
+                        }
+                      />
+                    ) : current.type === 'html' ? (
+                      <HtmlDocument value={current.content} />
+                    ) : (
+                      <MarkdownPreview
+                        content={current.content}
+                        onContentChange={(newContent) =>
+                          handleDocContentChange(current, newContent)
+                        }
+                      />
+                    )}
+                  </FullscreenViewer>
+                )}
 
                 {/* Cụm điều hướng Bài trước / Bài tiếp theo trong cùng thư mục */}
                 <PrevNextDocNav

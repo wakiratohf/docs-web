@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type MouseEvent } from 'react';
+import DOMPurify from 'dompurify';
 import {
   Bold,
   Italic,
@@ -19,6 +20,20 @@ import {
   HIGHLIGHT_COLORS,
   type HighlightColor,
 } from '../lib/textHighlight';
+
+// Sanitize HTML trước khi nạp vào contentEditable (chặn Stored XSS khi tài liệu bật
+// allowPublicEdit cho người không đăng nhập chỉnh sửa). Dùng instance riêng như HtmlContent
+// để không ảnh hưởng tới mermaid.
+const notePurifier = DOMPurify(window);
+notePurifier.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName === 'A' && node.getAttribute('target') === '_blank') {
+    node.setAttribute('rel', 'noopener noreferrer');
+  }
+});
+const NOTE_SANITIZE_CONFIG = {
+  ADD_TAGS: ['mark'],
+  ADD_ATTR: ['class'],
+};
 
 // Lột mã BBCode kiểu [b]...[/b], [user=42]... khi dán.
 function stripBbcode(text: string): string {
@@ -45,8 +60,9 @@ export default function NoteEditor({ value, onChange }: Props) {
   // Chỉ nạp nội dung ban đầu một lần khi mount (parent remount bằng key theo
   // doc.id), để con trỏ không bị nhảy về đầu khi đang gõ.
   useEffect(() => {
-    if (elRef.current && elRef.current.innerHTML !== value) {
-      elRef.current.innerHTML = value;
+    const safeHtml = notePurifier.sanitize(value, NOTE_SANITIZE_CONFIG);
+    if (elRef.current && elRef.current.innerHTML !== safeHtml) {
+      elRef.current.innerHTML = safeHtml;
     }
   }, []);
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, act, cleanup, screen } from '@testing-library/react';
+import { render, act, cleanup, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { onValue, ref } from 'firebase/database';
+import { onValue, ref, update } from 'firebase/database';
 import { ThemeProvider } from '../context/ThemeContext';
 import { ToastProvider } from '../context/ToastContext';
 import SharedFolderPage from './SharedFolderPage';
@@ -229,5 +229,47 @@ describe('SharedFolderPage — tự động cập nhật ngầm khi file trong f
 
     // Nội dung bài viết được hiển thị
     expect(screen.getByText('Nội dung bài viết đặc tả kỹ thuật')).toBeTruthy();
+  });
+
+  it('khi tài liệu trong folder bật allowPublicEdit: khách sửa nội dung sẽ ghi lên cả shared/f và shared/d', () => {
+    render(
+      <ThemeProvider>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/share/f/f1/d1']}>
+            <Routes>
+              <Route path="/share/f/:id/:docId" element={<SharedFolderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </ThemeProvider>,
+    );
+
+    emitSharedFolder({
+      folder: makeFolder({ name: 'Dự án' }),
+      ownerId: 'owner-1',
+      documents: {
+        d1: makeDoc({
+          id: 'd1',
+          type: 'markdown',
+          content: 'Nội dung ban đầu',
+          isShared: true,
+          allowPublicEdit: true,
+        }),
+      },
+    });
+
+    expect(screen.getByText('Công khai · Cho phép sửa')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Chỉnh sửa/ }));
+
+    const textarea = screen.getByRole('textbox', { name: 'Nội dung tài liệu' });
+    fireEvent.change(textarea, { target: { value: 'Nội dung khách sửa trong folder' } });
+    fireEvent.click(screen.getByRole('button', { name: /Xem trước/ }));
+
+    expect(update).toHaveBeenCalled();
+    const firstWrites = vi.mocked(update).mock.calls[0][1] as Record<string, unknown>;
+    expect(firstWrites['shared/f/f1/documents/d1/content']).toBe(
+      'Nội dung khách sửa trong folder',
+    );
+    expect(typeof firstWrites['shared/f/f1/documents/d1/updatedAt']).toBe('string');
   });
 });

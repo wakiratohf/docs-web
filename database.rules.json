@@ -34,7 +34,14 @@
           ".write": "auth != null && (!data.exists() ? (!newData.exists() || newData.child('ownerId').val() === auth.uid) : data.child('ownerId').val() === auth.uid)",
           "document": {
             "title": { ".validate": "newData.isString() && newData.val().length <= 500" },
-            "content": { ".validate": "newData.isString() && newData.val().length <= 2000000" },
+            "content": {
+              ".write": "$type === 'd' && data.parent().child('allowPublicEdit').val() === true && (data.parent().child('type').val() === 'note' || data.parent().child('type').val() === 'markdown' || data.parent().child('type').val() === 'html')",
+              ".validate": "newData.isString() && newData.val().length <= 2000000"
+            },
+            "updatedAt": {
+              ".write": "$type === 'd' && data.parent().child('allowPublicEdit').val() === true && (data.parent().child('type').val() === 'note' || data.parent().child('type').val() === 'markdown' || data.parent().child('type').val() === 'html')",
+              ".validate": "newData.isString() && newData.val().length <= 64"
+            },
             "author": { ".validate": "newData.isString() && newData.val().length <= 200" }
           },
           "skill": {
@@ -49,7 +56,14 @@
           "documents": {
             "$docId": {
               "title": { ".validate": "newData.isString() && newData.val().length <= 500" },
-              "content": { ".validate": "newData.isString() && newData.val().length <= 2000000" },
+              "content": {
+                ".write": "$type === 'f' && data.parent().child('allowPublicEdit').val() === true && (data.parent().child('type').val() === 'note' || data.parent().child('type').val() === 'markdown' || data.parent().child('type').val() === 'html')",
+                ".validate": "newData.isString() && newData.val().length <= 2000000"
+              },
+              "updatedAt": {
+                ".write": "$type === 'f' && data.parent().child('allowPublicEdit').val() === true && (data.parent().child('type').val() === 'note' || data.parent().child('type').val() === 'markdown' || data.parent().child('type').val() === 'html')",
+                ".validate": "newData.isString() && newData.val().length <= 64"
+              },
               "author": { ".validate": "newData.isString() && newData.val().length <= 200" }
             }
           },

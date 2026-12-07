@@ -577,6 +577,92 @@ a:hover {
   justify-content: center;
   inline-size: 100%;
 }
+.share-popover-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--share-bg);
+  border: 1px solid var(--share-border);
+}
+.share-popover-option-text {
+  min-width: 0;
+}
+.share-popover-option-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.share-popover-option-text p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.share-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  cursor: pointer;
+  transition: background 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+.share-switch.is-on {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.share-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 0.16s var(--ease);
+}
+.share-switch.is-on .share-switch-thumb {
+  transform: translateX(16px);
+}
+.badge-public-edit {
+  background: rgba(34, 197, 94, 0.14);
+  color: #16a34a;
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}
+.public-editor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--share-bg);
+  border: 1px solid var(--share-border);
+  font-size: 13px;
+}
+.public-editor-bar-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.public-editor-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 
 /* Mục nguy hiểm trong menu "⋯" (ActionMenu) */
 .dropdown-item.is-danger {

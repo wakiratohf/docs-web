@@ -115,4 +115,59 @@ describe('SharePopover — không bật công khai chỉ bằng một cú bấm'
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('hiện công tắc "Cho phép người khác sửa" khi tài liệu đang công khai và gọi onTogglePublicEdit', () => {
+    const onTogglePublicEdit = vi.fn();
+    const { rerender } = render(
+      <SharePopover
+        kind="document"
+        shareUrl={URL}
+        isShared
+        inherited={false}
+        onToggle={vi.fn()}
+        allowPublicEdit={false}
+        onTogglePublicEdit={onTogglePublicEdit}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Đang chia sẻ/ }));
+    const sw = screen.getByRole('switch', { name: /Cho phép người khác sửa/ });
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(sw);
+    expect(onTogglePublicEdit).toHaveBeenCalledTimes(1);
+    expect(toastSuccessMock).toHaveBeenCalled();
+
+    rerender(
+      <SharePopover
+        kind="document"
+        shareUrl={URL}
+        isShared
+        inherited={false}
+        onToggle={vi.fn()}
+        allowPublicEdit
+        onTogglePublicEdit={onTogglePublicEdit}
+      />,
+    );
+    expect(screen.getByText('Công khai · Cho phép sửa')).toBeTruthy();
+    expect(
+      screen.getByRole('switch', { name: /Cho phép người khác sửa/ }).getAttribute('aria-checked'),
+    ).toBe('true');
+  });
+
+  it('KHÔNG hiện công tắc sửa công khai khi tài liệu đang riêng tư hoặc không truyền onTogglePublicEdit', () => {
+    render(
+      <SharePopover
+        kind="document"
+        shareUrl={URL}
+        isShared={false}
+        inherited={false}
+        onToggle={vi.fn()}
+        allowPublicEdit={false}
+        onTogglePublicEdit={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Chia sẻ/ }));
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
 });

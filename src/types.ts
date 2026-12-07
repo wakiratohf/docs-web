@@ -76,6 +76,12 @@ export interface DocItem {
   author?: string;
   /** true = đã bật chia sẻ công khai, có bản sao tại shared/d/{id} */
   isShared?: boolean;
+  /**
+   * true = cho phép người xem công khai (không cần đăng nhập) chỉnh sửa trực tiếp
+   * nội dung tài liệu (note / markdown / html), tick checklist & highlight và lưu lên server.
+   * Chỉ có tác dụng khi tài liệu đang chia sẻ (isShared hoặc nằm trong folder chia sẻ).
+   */
+  allowPublicEdit?: boolean;
   /** true = ghi chú được ghim, ưu tiên hiển thị lên đầu trong folder (tùy chọn cá nhân, không lộ ra bản công khai) */
   isPinned?: boolean;
   /** undefined/rỗng = tài liệu đứng riêng (không folder); có giá trị = thuộc folder đó */

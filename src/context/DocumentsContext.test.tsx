@@ -972,4 +972,94 @@ describe('cây thư mục lồng nhau — giữ shared mirror khớp (review t�
     expect(writes[`users/${UID}/skills/s1/isShared`]).toBe(true);
     expect(writes['shared/skill/s1']).toBeTruthy();
   });
+
+  it('togglePublicEditDocument bật/tắt allowPublicEdit và đồng bộ cả shared/d lẫn shared/f', () => {
+    const { result } = setup();
+    seed({
+      folders: [folder({ id: 'f1', isShared: true })],
+      documents: [doc({ id: 'd1', folderId: 'f1', isShared: true, type: 'markdown' })],
+    });
+
+    act(() => result.current.togglePublicEditDocument('d1'));
+    const writesOn = lastWrites();
+    expect(writesOn[`users/${UID}/documents/d1/allowPublicEdit`]).toBe(true);
+    expect(writesOn['shared/d/d1/document/allowPublicEdit']).toBe(true);
+    expect(writesOn['shared/f/f1/documents/d1/allowPublicEdit']).toBe(true);
+
+    act(() => result.current.togglePublicEditDocument('d1'));
+    const writesOff = lastWrites();
+    expect(writesOff[`users/${UID}/documents/d1/allowPublicEdit`]).toBe(false);
+    expect(writesOff['shared/d/d1/document/allowPublicEdit']).toBe(false);
+    expect(writesOff['shared/f/f1/documents/d1/allowPublicEdit']).toBe(false);
+  });
+
+  it('togglePublicEditDocument bỏ qua tài liệu pdf/embed hoặc tài liệu chưa chia sẻ', () => {
+    const { result } = setup();
+    seed({
+      documents: [
+        doc({ id: 'dPdf', type: 'pdf', isShared: true }),
+        doc({ id: 'dPriv', type: 'markdown', isShared: false }),
+      ],
+    });
+    vi.mocked(update).mockClear();
+
+    act(() => result.current.togglePublicEditDocument('dPdf'));
+    act(() => result.current.togglePublicEditDocument('dPriv'));
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('tắt chia sẻ tài liệu đang bật allowPublicEdit ⇒ reset allowPublicEdit về false', () => {
+    const { result } = setup();
+    seed({
+      documents: [doc({ id: 'd1', isShared: true, allowPublicEdit: true })],
+    });
+
+    act(() => result.current.toggleShareDocument('d1'));
+    const writes = lastWrites();
+    expect(writes[`users/${UID}/documents/d1/isShared`]).toBe(false);
+    expect(writes[`users/${UID}/documents/d1/allowPublicEdit`]).toBe(false);
+    expect(writes['shared/d/d1']).toBeNull();
+  });
+
+  it('tự đồng bộ thay đổi mới hơn từ shared/d/{id}/document về users/{uid} và shared/f/*', () => {
+    setup();
+    seed({
+      folders: [folder({ id: 'f1', isShared: true })],
+      documents: [
+        doc({
+          id: 'd1',
+          folderId: 'f1',
+          isShared: true,
+          allowPublicEdit: true,
+          content: 'Bản cũ',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        }),
+      ],
+    });
+
+    // Tìm listener onValue gắn cho shared/d/d1/document
+    const sharedCall = vi
+      .mocked(onValue)
+      .mock.calls.find(
+        ([refObj]) => (refObj as unknown as { __path: string }).__path === 'shared/d/d1/document',
+      );
+    expect(sharedCall).toBeTruthy();
+
+    vi.mocked(update).mockClear();
+    const sharedCb = sharedCall![1];
+    act(() => {
+      sharedCb({
+        val: () => ({
+          content: 'Khách vừa nhập nội dung mới',
+          updatedAt: '2026-02-01T12:00:00.000Z',
+        }),
+      } as never);
+    });
+
+    const writes = lastWrites();
+    expect(writes[`users/${UID}/documents/d1/content`]).toBe('Khách vừa nhập nội dung mới');
+    expect(writes[`users/${UID}/documents/d1/updatedAt`]).toBe('2026-02-01T12:00:00.000Z');
+    expect(writes['shared/f/f1/documents/d1/content']).toBe('Khách vừa nhập nội dung mới');
+    expect(writes['shared/f/f1/documents/d1/updatedAt']).toBe('2026-02-01T12:00:00.000Z');
+  });
 });

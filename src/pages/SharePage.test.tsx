@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, act, cleanup, screen } from '@testing-library/react';
+import { render, act, cleanup, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { onValue, ref } from 'firebase/database';
+import { onValue, ref, update } from 'firebase/database';
 import { ThemeProvider } from '../context/ThemeContext';
 import { ToastProvider } from '../context/ToastContext';
 import SharePage from './SharePage';
@@ -158,5 +158,64 @@ describe('SharePage — tự động cập nhật ngầm khi file thay đổi / 
     // Tắt chia sẻ (snapshot về null)
     emitSharedDoc(null);
     expect(screen.getByText('Tài liệu không khả dụng')).toBeTruthy();
+  });
+
+  it('khi bật allowPublicEdit: người xem không đăng nhập sửa nội dung và lưu trực tiếp lên Firebase', () => {
+    renderSharePage('d1');
+
+    emitSharedDoc({
+      ownerId: 'owner-1',
+      document: makeDoc({
+        type: 'markdown',
+        content: 'Nội dung gốc',
+        allowPublicEdit: true,
+      }),
+    });
+
+    expect(screen.getByText('Công khai · Cho phép sửa')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Chỉnh sửa/ }));
+
+    const textarea = screen.getByRole('textbox', { name: 'Nội dung tài liệu' });
+    fireEvent.change(textarea, { target: { value: 'Nội dung do khách nhập' } });
+
+    // Bấm "Xem trước" sẽ flush ngay thay đổi lên Firebase (không chờ debounce)
+    // và chỉ có đúng 1 nút "Xem trước" trên giao diện (không trùng lặp)
+    fireEvent.click(screen.getByRole('button', { name: /Xem trước/ }));
+
+    expect(update).toHaveBeenCalled();
+    const writes = vi.mocked(update).mock.calls[0][1] as Record<string, unknown>;
+    expect(writes['shared/d/d1/document/content']).toBe('Nội dung do khách nhập');
+    expect(typeof writes['shared/d/d1/document/updatedAt']).toBe('string');
+    // Không lưu vào localStorage vì đã đồng bộ thẳng lên server
+    expect(getStoredSharedContent('d1')).toBeNull();
+  });
+
+  it('tự thoát chế độ chỉnh sửa nếu chủ sở hữu tắt allowPublicEdit', () => {
+    renderSharePage('d1');
+
+    emitSharedDoc({
+      ownerId: 'owner-1',
+      document: makeDoc({
+        type: 'markdown',
+        content: 'Bản mở sửa',
+        allowPublicEdit: true,
+      }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Chỉnh sửa/ }));
+    expect(screen.getByRole('textbox', { name: 'Nội dung tài liệu' })).toBeTruthy();
+
+    // Chủ sở hữu tắt quyền sửa công khai
+    emitSharedDoc({
+      ownerId: 'owner-1',
+      document: makeDoc({
+        type: 'markdown',
+        content: 'Bản mở sửa',
+        allowPublicEdit: false,
+      }),
+    });
+
+    expect(screen.queryByRole('textbox', { name: 'Nội dung tài liệu' })).toBeNull();
+    expect(screen.getByText('Chia sẻ công khai · chỉ đọc')).toBeTruthy();
   });
 });

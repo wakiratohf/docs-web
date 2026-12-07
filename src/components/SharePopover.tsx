@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Share2, Link2, Copy, ExternalLink, Globe, Lock, FolderOpen } from 'lucide-react';
+import { Share2, Link2, Copy, ExternalLink, Globe, Lock, FolderOpen, Pencil } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
 
@@ -28,6 +28,8 @@ export default function SharePopover({
   inherited,
   inheritedFolderName,
   onToggle,
+  allowPublicEdit,
+  onTogglePublicEdit,
   variant = 'labeled',
 }: {
   kind: ShareKind;
@@ -38,6 +40,9 @@ export default function SharePopover({
   inherited: boolean;
   inheritedFolderName?: string;
   onToggle: () => void;
+  // Chỉ dùng cho kind='document' với loại note/markdown/html: cho phép khách sửa không cần đăng nhập.
+  allowPublicEdit?: boolean;
+  onTogglePublicEdit?: () => void;
   // 'icon': nút vuông chỉ có biểu tượng (thanh công cụ trang tài liệu).
   variant?: 'icon' | 'labeled';
 }) {
@@ -86,6 +91,17 @@ export default function SharePopover({
     toastSuccess(`Đã tắt chia sẻ. Link cũ không còn xem được.`);
   };
 
+  const togglePublicEdit = () => {
+    if (!onTogglePublicEdit) return;
+    const enabling = !allowPublicEdit;
+    onTogglePublicEdit();
+    toastSuccess(
+      enabling
+        ? 'Đã bật cho phép người khác chỉnh sửa không cần đăng nhập.'
+        : 'Đã tắt chỉnh sửa công khai (chỉ đọc).',
+    );
+  };
+
   const onCopy = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -131,12 +147,20 @@ export default function SharePopover({
                 <Lock size={18} aria-hidden="true" />
               )}
               <div>
-                <strong>{isPublic ? 'Công khai' : 'Riêng tư'}</strong>
+                <strong>
+                  {isPublic
+                    ? allowPublicEdit && kind === 'document'
+                      ? 'Công khai · Cho phép sửa'
+                      : 'Công khai'
+                    : 'Riêng tư'}
+                </strong>
                 <p>
                   {isPublic
                     ? kind === 'folder'
                       ? 'Ai có link đều xem được cả thư mục.'
-                      : 'Ai có link đều xem được.'
+                      : allowPublicEdit
+                        ? 'Ai có link đều xem và sửa được không cần đăng nhập.'
+                        : 'Ai có link đều xem được.'
                     : 'Chỉ bạn xem được.'}
                 </p>
               </div>
@@ -182,6 +206,27 @@ export default function SharePopover({
                 >
                   <ExternalLink size={16} aria-hidden="true" />
                 </a>
+              </div>
+            )}
+
+            {linkAvailable && kind === 'document' && onTogglePublicEdit && (
+              <div className="share-popover-option">
+                <div className="share-popover-option-text">
+                  <span className="share-popover-option-title">
+                    <Pencil size={14} aria-hidden="true" /> Cho phép người khác sửa
+                  </span>
+                  <p>Lưu trực tiếp nội dung, checklist &amp; highlight không cần đăng nhập.</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(allowPublicEdit)}
+                  aria-label="Cho phép người khác sửa không cần đăng nhập"
+                  className={`share-switch ${allowPublicEdit ? 'is-on' : ''}`}
+                  onClick={togglePublicEdit}
+                >
+                  <span className="share-switch-thumb" aria-hidden="true" />
+                </button>
               </div>
             )}
 
