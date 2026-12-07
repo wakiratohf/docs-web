@@ -173,6 +173,8 @@ describe('SharePage — tự động cập nhật ngầm khi file thay đổi / 
     });
 
     expect(screen.getByText('Công khai · Cho phép sửa')).toBeTruthy();
+    expect(screen.getByRole('note', { name: 'Chế độ chỉnh sửa công khai' })).toBeTruthy();
+    expect(screen.getByText('Tài liệu cho phép chỉnh sửa & tự động lưu ngay')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Chỉnh sửa/ }));
 
     const textarea = screen.getByRole('textbox', { name: 'Nội dung tài liệu' });

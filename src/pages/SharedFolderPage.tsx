@@ -24,6 +24,7 @@ import PdfViewer from '../components/PdfViewer';
 import EmbedViewer from '../components/EmbedViewer';
 import MarkdownPreview from '../components/MarkdownPreview';
 import PublicDocEditor from '../components/PublicDocEditor';
+import PublicEditBanner from '../components/PublicEditBanner';
 import SkillPrompts from '../components/SkillPrompts';
 import FullscreenViewer from '../components/FullscreenViewer';
 import ThemeToggle from '../components/ThemeToggle';
@@ -139,6 +140,18 @@ export default function SharedFolderPage() {
   }, [applyServerPayload]);
 
   const isOwner = Boolean(currentUid && payload?.ownerId && currentUid === payload.ownerId);
+  const [quickSaveState, setQuickSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const quickSaveTimerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    return () => window.clearTimeout(quickSaveTimerRef.current);
+  }, []);
+
+  const markSavedSoon = useCallback(() => {
+    setQuickSaveState('saved');
+    window.clearTimeout(quickSaveTimerRef.current);
+    quickSaveTimerRef.current = window.setTimeout(() => setQuickSaveState('idle'), 2500);
+  }, []);
 
   // Bộ tùy chỉnh đọc công thái học
   const { prefs, updatePrefs, resetPrefs, containerAttributes } = useReadingPreferences();
@@ -198,6 +211,8 @@ export default function SharedFolderPage() {
         const now = new Date().toISOString();
         originalDocsRef.current[currentDoc.id] = newContent;
         clearStoredSharedContent(currentDoc.id);
+        setQuickSaveState('saving');
+        window.clearTimeout(quickSaveTimerRef.current);
         void (async () => {
           // Đồng bộ MỌI folder tổ tiên đang chia sẻ chứa tài liệu (không chỉ folder đang xem).
           const folders = await getOwnerFolders(database, uid);
@@ -218,17 +233,28 @@ export default function SharedFolderPage() {
             writes[`shared/d/${currentDoc.id}/document/updatedAt`] = now;
           }
           await update(ref(database), writes);
-        })().catch(() => toastError('Lưu thất bại — kiểm tra kết nối mạng.'));
+          markSavedSoon();
+        })().catch(() => {
+          setQuickSaveState('idle');
+          toastError('Lưu thất bại — kiểm tra kết nối mạng.');
+        });
       } else if (canPublicEditDoc(currentDoc) && db) {
         // 2. Tài liệu bật chế độ cho phép người khác sửa (không cần đăng nhập): lưu thẳng lên Firebase
         originalDocsRef.current[currentDoc.id] = newContent;
         clearStoredSharedContent(currentDoc.id);
+        setQuickSaveState('saving');
+        window.clearTimeout(quickSaveTimerRef.current);
         void writePublicDocContent({
           database: db,
           doc: currentDoc,
           content: newContent,
           sharedFolderId: id,
-        }).catch(() => toastError('Lưu thất bại — kiểm tra kết nối mạng.'));
+        })
+          .then(markSavedSoon)
+          .catch(() => {
+            setQuickSaveState('idle');
+            toastError('Lưu thất bại — kiểm tra kết nối mạng.');
+          });
       } else {
         // 3. Nếu là NGƯỜI ĐỌC THƯỜNG (chỉ đọc): Lưu vào localStorage kèm bản gốc để nhận biết khi file bị ghi đè
         const original = originalDocsRef.current[currentDoc.id] ?? currentDoc.content;
@@ -239,7 +265,7 @@ export default function SharedFolderPage() {
         }
       }
     },
-    [payload, id, isOwner, currentUid, getOwnerFolders, toastError],
+    [payload, id, isOwner, currentUid, getOwnerFolders, toastError, markSavedSoon],
   );
 
   const handleResetCurrentDoc = (currentDoc: DocItem) => {
@@ -277,6 +303,7 @@ export default function SharedFolderPage() {
   // Thoát chế độ sửa khi chuyển bài hoặc chủ sở hữu tắt quyền sửa công khai.
   useEffect(() => {
     setEditing(false);
+    setQuickSaveState('idle');
   }, [docId]);
   useEffect(() => {
     if (!canPublicEditCurrent && editing) setEditing(false);
@@ -447,18 +474,6 @@ export default function SharedFolderPage() {
             onClose={() => setShowPrefs(false)}
           />
 
-          {/* Nút mở chế độ chỉnh sửa công khai (khi đang sửa, nút "Xem trước" nằm ngay trong thanh editor) */}
-          {state === 'ready' && current && canPublicEditCurrent && !editing && (
-            <button
-              type="button"
-              className="btn-icon"
-              onClick={() => setEditing(true)}
-              title="Chỉnh sửa trực tiếp nội dung tài liệu (tự động lưu)"
-            >
-              <Pencil size={16} aria-hidden="true" /> Chỉnh sửa
-            </button>
-          )}
-
           {/* Nút đặt lại bản gốc nếu người đọc có tô sáng cá nhân */}
           {!isOwner &&
             !canPublicEditCurrent &&
@@ -518,9 +533,15 @@ export default function SharedFolderPage() {
                   color: '#16a34a',
                   border: '1px solid rgba(34, 197, 94, 0.3)',
                 }}
-                title="Bạn là chủ sở hữu, mọi tô sáng sẽ được tự động lưu và đồng bộ lên server"
+                title={
+                  current && canPublicEditCurrent
+                    ? 'Bạn là chủ sở hữu · Tài liệu đang mở cho người khác chỉnh sửa và tự động lưu'
+                    : 'Bạn là chủ sở hữu, mọi tô sáng sẽ được tự động lưu và đồng bộ lên server'
+                }
               >
-                Chủ sở hữu · Đồng bộ tự động
+                {current && canPublicEditCurrent
+                  ? 'Chủ sở hữu · Đang mở sửa công khai'
+                  : 'Chủ sở hữu · Đồng bộ tự động'}
               </span>
             </>
           ) : current && canPublicEditCurrent ? (
@@ -679,6 +700,13 @@ export default function SharedFolderPage() {
                   <TableOfContents
                     items={tocItems}
                     onClose={() => setShowToc(false)}
+                  />
+                )}
+
+                {canPublicEditCurrent && !editing && (
+                  <PublicEditBanner
+                    saveState={quickSaveState}
+                    onStartEdit={() => setEditing(true)}
                   />
                 )}
 

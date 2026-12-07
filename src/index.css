@@ -663,6 +663,55 @@ a:hover {
   align-items: center;
   gap: 8px;
 }
+.public-edit-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.28);
+}
+.public-edit-banner-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.public-edit-dot {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
+}
+.public-edit-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.public-edit-banner-text strong {
+  font-size: 13.5px;
+  color: var(--text);
+}
+.public-edit-banner-text span {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.public-edit-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
 
 /* Mục nguy hiểm trong menu "⋯" (ActionMenu) */
 .dropdown-item.is-danger {

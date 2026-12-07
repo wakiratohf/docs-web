@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { get, onValue, ref, update } from 'firebase/database';
-import { Download, FileX, Type, ListTree, FoldHorizontal, UnfoldHorizontal, RotateCcw, Pencil } from 'lucide-react';
+import { Download, FileX, Type, ListTree, FoldHorizontal, UnfoldHorizontal, RotateCcw } from 'lucide-react';
 import { auth, db } from '../lib/firebase';
 import { sharedFolderContentWrites } from '../lib/sharedOwnerWrites';
 import { canPublicEditDoc, writePublicDocContent } from '../lib/publicEdit';
@@ -14,6 +14,7 @@ import PdfViewer from '../components/PdfViewer';
 import EmbedViewer from '../components/EmbedViewer';
 import MarkdownPreview from '../components/MarkdownPreview';
 import PublicDocEditor from '../components/PublicDocEditor';
+import PublicEditBanner from '../components/PublicEditBanner';
 import FullscreenViewer from '../components/FullscreenViewer';
 import ThemeToggle from '../components/ThemeToggle';
 import Spinner from '../components/Spinner';
@@ -100,6 +101,19 @@ export default function SharePage() {
   const isOwner = Boolean(currentUid && ownerId && currentUid === ownerId);
   const canPublicEdit = canPublicEditDoc(doc);
   const [editing, setEditing] = useState(false);
+  // Trạng thái lưu tức thì khi người xem tick checklist / tô sáng ngay ở chế độ đọc
+  const [quickSaveState, setQuickSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const quickSaveTimerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    return () => window.clearTimeout(quickSaveTimerRef.current);
+  }, []);
+
+  const markSavedSoon = useCallback(() => {
+    setQuickSaveState('saved');
+    window.clearTimeout(quickSaveTimerRef.current);
+    quickSaveTimerRef.current = window.setTimeout(() => setQuickSaveState('idle'), 2500);
+  }, []);
 
   // Tự thoát chế độ chỉnh sửa nếu chủ sở hữu vừa tắt quyền sửa công khai.
   useEffect(() => {
@@ -157,6 +171,8 @@ export default function SharePage() {
         originalContentRef.current = newContent;
         clearStoredSharedContent(id);
         setHasLocalHighlights(false);
+        setQuickSaveState('saving');
+        window.clearTimeout(quickSaveTimerRef.current);
         void (async () => {
           const writes: Record<string, unknown> = {
             [`users/${currentUid}/documents/${id}/content`]: newContent,
@@ -185,17 +201,28 @@ export default function SharePage() {
             sharedFolderContentWrites(folders, doc.folderId, id, newContent, now, fallbackFolderIds),
           );
           await update(ref(database), writes);
-        })().catch(() => toastError('Lưu thất bại — kiểm tra kết nối mạng.'));
+          markSavedSoon();
+        })().catch(() => {
+          setQuickSaveState('idle');
+          toastError('Lưu thất bại — kiểm tra kết nối mạng.');
+        });
       } else if (canPublicEditDoc(doc) && db) {
         // 2. Tài liệu bật chế độ cho phép người khác sửa (không cần đăng nhập): lưu thẳng lên Firebase
         originalContentRef.current = newContent;
         clearStoredSharedContent(id);
         setHasLocalHighlights(false);
+        setQuickSaveState('saving');
+        window.clearTimeout(quickSaveTimerRef.current);
         void writePublicDocContent({
           database: db,
           doc,
           content: newContent,
-        }).catch(() => toastError('Lưu thất bại — kiểm tra kết nối mạng.'));
+        })
+          .then(markSavedSoon)
+          .catch(() => {
+            setQuickSaveState('idle');
+            toastError('Lưu thất bại — kiểm tra kết nối mạng.');
+          });
       } else {
         // 3. Nếu là NGƯỜI ĐỌC THƯỜNG (chỉ đọc): Lưu vào localStorage của trình duyệt người xem
         if (newContent === originalContentRef.current) {
@@ -207,7 +234,7 @@ export default function SharePage() {
         }
       }
     },
-    [doc, id, isOwner, currentUid, getOwnerFolders, toastError],
+    [doc, id, isOwner, currentUid, getOwnerFolders, toastError, markSavedSoon],
   );
 
   // Đặt lại về bản gốc của tác giả (chỉ áp dụng cho người đọc có highlight cá nhân)
@@ -310,18 +337,6 @@ export default function SharePage() {
             onClose={() => setShowPrefs(false)}
           />
 
-          {/* Nút mở chế độ chỉnh sửa công khai (khi đang sửa, nút "Xem trước" nằm ngay trong thanh editor) */}
-          {state === 'ready' && doc && canPublicEdit && !editing && (
-            <button
-              type="button"
-              className="btn-icon"
-              onClick={() => setEditing(true)}
-              title="Chỉnh sửa trực tiếp nội dung tài liệu (tự động lưu)"
-            >
-              <Pencil size={16} aria-hidden="true" /> Chỉnh sửa
-            </button>
-          )}
-
           {/* Nút đặt lại bản gốc nếu người đọc thông thường có tô sáng cá nhân */}
           {!isOwner && !canPublicEdit && hasLocalHighlights && (
             <button
@@ -357,9 +372,13 @@ export default function SharePage() {
                 color: '#16a34a',
                 border: '1px solid rgba(34, 197, 94, 0.3)',
               }}
-              title="Bạn là chủ sở hữu, mọi tô sáng sẽ được tự động lưu và đồng bộ lên server"
+              title={
+                canPublicEdit
+                  ? 'Bạn là chủ sở hữu · Tài liệu đang mở cho người khác chỉnh sửa và tự động lưu'
+                  : 'Bạn là chủ sở hữu, mọi tô sáng sẽ được tự động lưu và đồng bộ lên server'
+              }
             >
-              Chủ sở hữu · Đồng bộ tự động
+              {canPublicEdit ? 'Chủ sở hữu · Đang mở sửa công khai' : 'Chủ sở hữu · Đồng bộ tự động'}
             </span>
           ) : canPublicEdit ? (
             <span
@@ -391,6 +410,13 @@ export default function SharePage() {
           {/* Mục lục động (hiển thị khi bấm nút mục lục hoặc mặc định trên bài dài) */}
           {showToc && tocItems.length > 0 && (
             <TableOfContents items={tocItems} onClose={() => setShowToc(false)} />
+          )}
+
+          {canPublicEdit && !editing && (
+            <PublicEditBanner
+              saveState={quickSaveState}
+              onStartEdit={() => setEditing(true)}
+            />
           )}
 
           {editing && canPublicEdit ? (
