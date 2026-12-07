@@ -7,6 +7,7 @@ import { sharedFolderContentWrites } from '../lib/sharedOwnerWrites';
 import { canPublicEditDoc, writePublicDocContent } from '../lib/publicEdit';
 import { resetHtmlFormState, resetMarkdownChecklists } from '../lib/htmlFormState';
 import { useOwnerFolders } from '../hooks/useOwnerFolders';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 import type { DocItem } from '../types';
@@ -103,6 +104,7 @@ export default function SharePage() {
 
   const isOwner = Boolean(currentUid && ownerId && currentUid === ownerId);
   const canPublicEdit = canPublicEditDoc(doc);
+  useDocumentTitle(doc?.title);
   const [editing, setEditing] = useState(false);
   const [formResetRev, setFormResetRev] = useState(0);
   // Trạng thái lưu tức thì khi người xem tick checklist / tô sáng ngay ở chế độ đọc

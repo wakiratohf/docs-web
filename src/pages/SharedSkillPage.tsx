@@ -10,6 +10,7 @@ import ThemeToggle from '../components/ThemeToggle';
 import Spinner from '../components/Spinner';
 import EmptyState from '../components/EmptyState';
 import { useFontScale } from '../components/FontSizeControl';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { driveDownloadUrl } from '../lib/googleDrive';
 import { formatDate } from '../lib/formatDate';
 
@@ -26,6 +27,7 @@ export default function SharedSkillPage() {
   const [state, setState] = useState<ViewState>('loading');
   const [skill, setSkill] = useState<SkillItem | null>(null);
   const { fontPx, control } = useFontScale();
+  useDocumentTitle(skill?.title);
 
   // Lắng nghe realtime (onValue) trên shared/skill/{id} để tự động cập nhật ngầm
   // khi chủ sở hữu sửa nội dung, thay file nén hoặc tắt chia sẻ.

@@ -18,6 +18,7 @@ import SkillEditModal from '../components/SkillEditModal';
 import { driveDownloadUrl } from '../lib/googleDrive';
 import { formatDate } from '../lib/formatDate';
 import { getSharedAncestors } from '../lib/folderTree';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 // Định dạng kích thước file gọn (KB/MB) để hiển thị cạnh nút tải về.
 function formatSize(bytes?: number): string | null {
@@ -39,6 +40,7 @@ export default function SkillDetailPage() {
 
   const skill = skills.find((s) => s.id === id);
   const folder = skill ? folders.find((f) => f.id === skill.folderId) : undefined;
+  useDocumentTitle(skill?.title);
 
   const backLink = (
     <Link

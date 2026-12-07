@@ -49,6 +49,7 @@ import {
   MAX_FOLDER_DEPTH,
 } from '../lib/folderTree';
 import { useDebouncedSearch } from '../hooks/useDebouncedValue';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { STICKY_COLORS, DEFAULT_STICKY_COLOR } from '../lib/stickyColors';
 import type { DocItem, DocumentType, FolderViewType, StickyColor } from '../types';
 
@@ -114,6 +115,7 @@ export default function FolderPage() {
   const navigate = useNavigate();
 
   const folder = folders.find((f) => f.id === folderId);
+  useDocumentTitle(folder?.name);
   const isFolderShared = folder
     ? Boolean(folder.isShared || getSharedAncestors(folders, folder.parentId).length > 0)
     : false;

@@ -51,6 +51,7 @@ import { sharedFolderContentWrites } from '../lib/sharedOwnerWrites';
 import { canPublicEditDoc, writePublicDocContent } from '../lib/publicEdit';
 import { resetHtmlFormState, resetMarkdownChecklists } from '../lib/htmlFormState';
 import { useOwnerFolders } from '../hooks/useOwnerFolders';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 
@@ -376,6 +377,7 @@ export default function SharedFolderPage() {
   );
   // Trong folder skill, tham số :docId chính là skillId.
   const currentSkill = docId ? payload?.skills?.[docId] : undefined;
+  useDocumentTitle(current?.title ?? currentSkill?.title ?? payload?.folder.name);
 
   // Trích xuất mục lục TOC cho bài đọc hiện tại
   const tocItems = useMemo(() => {
