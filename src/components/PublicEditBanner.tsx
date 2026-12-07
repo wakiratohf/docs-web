@@ -1,4 +1,4 @@
-import { Check, Loader2, Pencil } from 'lucide-react';
+import { Check, Loader2, Pencil, RotateCcw } from 'lucide-react';
 
 /**
  * Dải thông báo đặt ngay đầu nội dung trên trang chia sẻ công khai khi tài liệu
@@ -9,9 +9,11 @@ import { Check, Loader2, Pencil } from 'lucide-react';
 export default function PublicEditBanner({
   saveState,
   onStartEdit,
+  onReset,
 }: {
   saveState: 'idle' | 'saving' | 'saved';
   onStartEdit: () => void;
+  onReset?: () => void;
 }) {
   return (
     <div className="public-edit-banner" role="note" aria-label="Chế độ chỉnh sửa công khai">
@@ -40,6 +42,16 @@ export default function PublicEditBanner({
               </>
             )}
           </span>
+        )}
+        {onReset && (
+          <button
+            type="button"
+            className="btn-icon"
+            onClick={onReset}
+            title="Xóa toàn bộ dữ liệu đã chọn/nhập để trả lời lại từ đầu"
+          >
+            <RotateCcw size={15} aria-hidden="true" /> Đặt lại
+          </button>
         )}
         <button
           type="button"

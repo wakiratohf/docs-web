@@ -125,3 +125,63 @@ export function applyFormStateToHtml(
 
   return parsed.body.innerHTML;
 }
+
+/**
+ * Xóa toàn bộ dữ liệu người dùng đã chọn/nhập trong tài liệu HTML:
+ * - Bỏ `checked` trên mọi checkbox & radio.
+ * - Đặt rỗng `value` trên các input nhập liệu (text, number, email, date…).
+ * - Xóa nội dung `<textarea>`.
+ * - Bỏ `selected` trên mọi `<option>` của `<select>`.
+ */
+export function resetHtmlFormState(rawHtml: string): string {
+  if (!rawHtml) return rawHtml;
+
+  const isFullDocument = /<!doctype\s+html|<html[\s>]|<head[\s>]|<body[\s>]/i.test(rawHtml);
+  const doctypeMatch = rawHtml.match(/^\s*(<!doctype[^>]*>)/i);
+
+  const parser = new DOMParser();
+  const parsed = parser.parseFromString(rawHtml, 'text/html');
+  const els = parsed.querySelectorAll('input, textarea, select');
+  if (els.length === 0) return rawHtml;
+
+  els.forEach((el) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'input') {
+      const type = (el.getAttribute('type') || 'text').toLowerCase();
+      if (type === 'checkbox' || type === 'radio') {
+        el.removeAttribute('checked');
+      } else if (
+        type !== 'hidden' &&
+        type !== 'file' &&
+        type !== 'password' &&
+        type !== 'button' &&
+        type !== 'submit' &&
+        type !== 'reset' &&
+        type !== 'image'
+      ) {
+        el.setAttribute('value', '');
+      }
+      return;
+    }
+    if (tag === 'textarea') {
+      el.textContent = '';
+      return;
+    }
+    if (tag === 'select') {
+      el.querySelectorAll('option').forEach((opt) => opt.removeAttribute('selected'));
+    }
+  });
+
+  if (isFullDocument) {
+    const serialized = parsed.documentElement.outerHTML;
+    return doctypeMatch ? `${doctypeMatch[1]}\n${serialized}` : serialized;
+  }
+  return parsed.body.innerHTML;
+}
+
+/**
+ * Bỏ đánh dấu toàn bộ checklist GFM (`- [x]` / `- [X]` → `- [ ]`) trong Markdown.
+ */
+export function resetMarkdownChecklists(markdown: string): string {
+  return markdown.replace(/^(\s*[-*+]\s+)\[[xX]\]/gm, '$1[ ]');
+}

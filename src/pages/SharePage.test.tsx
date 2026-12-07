@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { onValue, ref, update } from 'firebase/database';
 import { ThemeProvider } from '../context/ThemeContext';
 import { ToastProvider } from '../context/ToastContext';
+import { ConfirmProvider } from '../context/ConfirmContext';
 import SharePage from './SharePage';
 import { saveStoredSharedContent, getStoredSharedContent } from '../lib/sharedContentStorage';
 import type { DocItem } from '../types';
@@ -41,11 +42,13 @@ function renderSharePage(docId = 'd1') {
   return render(
     <ThemeProvider>
       <ToastProvider>
-      <MemoryRouter initialEntries={[`/share/d/${docId}`]}>
-        <Routes>
-          <Route path="/share/d/:id" element={<SharePage />} />
-        </Routes>
-      </MemoryRouter>
+        <ConfirmProvider>
+          <MemoryRouter initialEntries={[`/share/d/${docId}`]}>
+            <Routes>
+              <Route path="/share/d/:id" element={<SharePage />} />
+            </Routes>
+          </MemoryRouter>
+        </ConfirmProvider>
       </ToastProvider>
     </ThemeProvider>,
   );
@@ -219,5 +222,40 @@ describe('SharePage — tự động cập nhật ngầm khi file thay đổi / 
 
     expect(screen.queryByRole('textbox', { name: 'Nội dung tài liệu' })).toBeNull();
     expect(screen.getByText('Chia sẻ công khai · chỉ đọc')).toBeTruthy();
+  });
+
+  it('bấm "Đặt lại" mở dialog xác nhận; Hủy không ghi, đồng ý sẽ reset form HTML và lưu Firebase', async () => {
+    renderSharePage('d1');
+
+    emitSharedDoc({
+      ownerId: 'owner-1',
+      document: makeDoc({
+        type: 'html',
+        content:
+          '<form><input type="checkbox" id="c1" checked><input type="radio" name="r" value="1" checked></form>',
+        allowPublicEdit: true,
+      }),
+    });
+
+    // Bấm Đặt lại → hiện dialog xác nhận, bấm Hủy → không ghi Firebase
+    fireEvent.click(screen.getByRole('button', { name: /Đặt lại/ }));
+    expect(screen.getByText('Đặt lại dữ liệu đã nhập?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    await act(async () => {});
+    expect(update).not.toHaveBeenCalled();
+
+    // Bấm Đặt lại lần nữa và xác nhận → reset checkbox/radio và ghi lên Firebase
+    fireEvent.click(screen.getByRole('button', { name: /Đặt lại/ }));
+    const dialog = screen.getByRole('dialog');
+    const confirmBtn = Array.from(dialog.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Đặt lại',
+    )!;
+    fireEvent.click(confirmBtn);
+    await act(async () => {});
+
+    expect(update).toHaveBeenCalled();
+    const writes = vi.mocked(update).mock.calls[0][1] as Record<string, unknown>;
+    const savedHtml = writes['shared/d/d1/document/content'] as string;
+    expect(savedHtml).not.toContain('checked');
   });
 });

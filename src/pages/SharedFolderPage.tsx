@@ -49,8 +49,10 @@ import {
 } from '../lib/sharedContentStorage';
 import { sharedFolderContentWrites } from '../lib/sharedOwnerWrites';
 import { canPublicEditDoc, writePublicDocContent } from '../lib/publicEdit';
+import { resetHtmlFormState, resetMarkdownChecklists } from '../lib/htmlFormState';
 import { useOwnerFolders } from '../hooks/useOwnerFolders';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
 
 // Bản công khai của một folder: metadata folder + tài liệu (hoặc skill) bên trong.
 interface SharedFolderPayload {
@@ -76,7 +78,9 @@ export default function SharedFolderPage() {
   currentUidRef.current = currentUid;
   const latestPayloadRef = useRef<SharedFolderPayload | null | undefined>(undefined);
   const getOwnerFolders = useOwnerFolders();
-  const { toastError } = useToast();
+  const { toastError, toastSuccess } = useToast();
+  const confirm = useConfirm();
+  const [formResetRev, setFormResetRev] = useState(0);
 
   const applyServerPayload = useCallback(
     (val: SharedFolderPayload | null, uid: string | null) => {
@@ -285,6 +289,35 @@ export default function SharedFolderPage() {
       };
     });
   };
+
+  // Đặt lại dữ liệu đã nhập trong form HTML hoặc checklist Markdown (có hộp thoại xác nhận)
+  const handleResetFormData = useCallback(
+    async (currentDoc: DocItem) => {
+      const ok = await confirm({
+        title: 'Đặt lại dữ liệu đã nhập?',
+        message:
+          'Toàn bộ lựa chọn (checkbox, radio, checklist, nội dung đã điền) sẽ bị xóa để trả lời lại từ đầu và tự động lưu ngay.',
+        confirmText: 'Đặt lại',
+        cancelText: 'Hủy',
+        danger: true,
+      });
+      if (!ok) return;
+
+      const nextContent =
+        currentDoc.type === 'html'
+          ? resetHtmlFormState(currentDoc.content)
+          : currentDoc.type === 'markdown'
+            ? resetMarkdownChecklists(currentDoc.content)
+            : currentDoc.content;
+
+      if (nextContent !== currentDoc.content) {
+        handleDocContentChange(currentDoc, nextContent);
+      }
+      setFormResetRev((r) => r + 1);
+      toastSuccess('Đã đặt lại dữ liệu đã nhập.');
+    },
+    [confirm, handleDocContentChange, toastSuccess],
+  );
 
   // Danh sách tài liệu trong folder, sắp theo thứ tự hiển thị.
   const docs = useMemo(
@@ -707,6 +740,11 @@ export default function SharedFolderPage() {
                   <PublicEditBanner
                     saveState={quickSaveState}
                     onStartEdit={() => setEditing(true)}
+                    onReset={
+                      current.type === 'html' || current.type === 'markdown'
+                        ? () => void handleResetFormData(current)
+                        : undefined
+                    }
                   />
                 )}
 
@@ -732,6 +770,7 @@ export default function SharedFolderPage() {
                       />
                     ) : current.type === 'html' ? (
                       <HtmlDocument
+                        key={formResetRev}
                         value={current.content}
                         onContentChange={
                           isOwner || canPublicEditCurrent

@@ -5,8 +5,10 @@ import { Download, FileX, Type, ListTree, FoldHorizontal, UnfoldHorizontal, Rota
 import { auth, db } from '../lib/firebase';
 import { sharedFolderContentWrites } from '../lib/sharedOwnerWrites';
 import { canPublicEditDoc, writePublicDocContent } from '../lib/publicEdit';
+import { resetHtmlFormState, resetMarkdownChecklists } from '../lib/htmlFormState';
 import { useOwnerFolders } from '../hooks/useOwnerFolders';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
 import type { DocItem } from '../types';
 import HtmlContent from '../components/HtmlContent';
 import HtmlDocument from '../components/HtmlDocument';
@@ -51,7 +53,8 @@ export default function SharePage() {
   // Lưu snapshot gần nhất từ Firebase để đồng bộ lại nếu trạng thái đăng nhập đổi sau đó
   const latestPayloadRef = useRef<SharedPayload | null | undefined>(undefined);
   const getOwnerFolders = useOwnerFolders();
-  const { toastError } = useToast();
+  const { toastError, toastSuccess } = useToast();
+  const confirm = useConfirm();
 
   const applyServerPayload = useCallback(
     (val: SharedPayload | null, uid: string | null) => {
@@ -101,6 +104,7 @@ export default function SharePage() {
   const isOwner = Boolean(currentUid && ownerId && currentUid === ownerId);
   const canPublicEdit = canPublicEditDoc(doc);
   const [editing, setEditing] = useState(false);
+  const [formResetRev, setFormResetRev] = useState(0);
   // Trạng thái lưu tức thì khi người xem tick checklist / tô sáng ngay ở chế độ đọc
   const [quickSaveState, setQuickSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const quickSaveTimerRef = useRef<number | undefined>(undefined);
@@ -244,6 +248,33 @@ export default function SharePage() {
     setHasLocalHighlights(false);
     setDoc({ ...doc, content: originalContentRef.current });
   };
+
+  // Đặt lại dữ liệu đã nhập trong form HTML hoặc checklist Markdown (có hộp thoại xác nhận)
+  const handleResetFormData = useCallback(async () => {
+    if (!doc) return;
+    const ok = await confirm({
+      title: 'Đặt lại dữ liệu đã nhập?',
+      message:
+        'Toàn bộ lựa chọn (checkbox, radio, checklist, nội dung đã điền) sẽ bị xóa để trả lời lại từ đầu và tự động lưu ngay.',
+      confirmText: 'Đặt lại',
+      cancelText: 'Hủy',
+      danger: true,
+    });
+    if (!ok) return;
+
+    const nextContent =
+      doc.type === 'html'
+        ? resetHtmlFormState(doc.content)
+        : doc.type === 'markdown'
+          ? resetMarkdownChecklists(doc.content)
+          : doc.content;
+
+    if (nextContent !== doc.content) {
+      handleContentChange(nextContent);
+    }
+    setFormResetRev((r) => r + 1);
+    toastSuccess('Đã đặt lại dữ liệu đã nhập.');
+  }, [doc, confirm, handleContentChange, toastSuccess]);
 
   // Mục lục động tự trích xuất từ tiêu đề bài viết
   const tocItems = useMemo(() => {
@@ -416,6 +447,11 @@ export default function SharePage() {
             <PublicEditBanner
               saveState={quickSaveState}
               onStartEdit={() => setEditing(true)}
+              onReset={
+                doc.type === 'html' || doc.type === 'markdown'
+                  ? () => void handleResetFormData()
+                  : undefined
+              }
             />
           )}
 
@@ -439,6 +475,7 @@ export default function SharePage() {
                 />
               ) : doc.type === 'html' ? (
                 <HtmlDocument
+                  key={formResetRev}
                   value={doc.content}
                   onContentChange={isOwner || canPublicEdit ? handleContentChange : undefined}
                 />

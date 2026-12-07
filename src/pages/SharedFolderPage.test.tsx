@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { onValue, ref, update } from 'firebase/database';
 import { ThemeProvider } from '../context/ThemeContext';
 import { ToastProvider } from '../context/ToastContext';
+import { ConfirmProvider } from '../context/ConfirmContext';
 import SharedFolderPage from './SharedFolderPage';
 import type { DocItem, Folder } from '../types';
 
@@ -78,12 +79,14 @@ describe('SharedFolderPage — tự động cập nhật ngầm khi file trong f
     render(
       <ThemeProvider>
       <ToastProvider>
-        <MemoryRouter initialEntries={['/share/f/f1/d1']}>
-          <Routes>
-            <Route path="/share/f/:id/:docId" element={<SharedFolderPage />} />
-          </Routes>
-        </MemoryRouter>
-        </ToastProvider>
+        <ConfirmProvider>
+          <MemoryRouter initialEntries={['/share/f/f1/d1']}>
+            <Routes>
+              <Route path="/share/f/:id/:docId" element={<SharedFolderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ConfirmProvider>
+      </ToastProvider>
     </ThemeProvider>,
     );
 
@@ -117,12 +120,14 @@ describe('SharedFolderPage — tự động cập nhật ngầm khi file trong f
     render(
       <ThemeProvider>
       <ToastProvider>
-        <MemoryRouter initialEntries={['/share/f/f1']}>
-          <Routes>
-            <Route path="/share/f/:id" element={<SharedFolderPage />} />
-          </Routes>
-        </MemoryRouter>
-        </ToastProvider>
+        <ConfirmProvider>
+          <MemoryRouter initialEntries={['/share/f/f1']}>
+            <Routes>
+              <Route path="/share/f/:id" element={<SharedFolderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ConfirmProvider>
+      </ToastProvider>
     </ThemeProvider>,
     );
 
@@ -154,12 +159,14 @@ describe('SharedFolderPage — tự động cập nhật ngầm khi file trong f
     const { container } = render(
       <ThemeProvider>
       <ToastProvider>
-        <MemoryRouter initialEntries={['/share/f/f1']}>
-          <Routes>
-            <Route path="/share/f/:id" element={<SharedFolderPage />} />
-          </Routes>
-        </MemoryRouter>
-        </ToastProvider>
+        <ConfirmProvider>
+          <MemoryRouter initialEntries={['/share/f/f1']}>
+            <Routes>
+              <Route path="/share/f/:id" element={<SharedFolderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ConfirmProvider>
+      </ToastProvider>
     </ThemeProvider>,
     );
 
@@ -191,12 +198,14 @@ describe('SharedFolderPage — tự động cập nhật ngầm khi file trong f
     const { container } = render(
       <ThemeProvider>
       <ToastProvider>
-        <MemoryRouter initialEntries={['/share/f/f1/d1']}>
-          <Routes>
-            <Route path="/share/f/:id/:docId" element={<SharedFolderPage />} />
-          </Routes>
-        </MemoryRouter>
-        </ToastProvider>
+        <ConfirmProvider>
+          <MemoryRouter initialEntries={['/share/f/f1/d1']}>
+            <Routes>
+              <Route path="/share/f/:id/:docId" element={<SharedFolderPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ConfirmProvider>
+      </ToastProvider>
     </ThemeProvider>,
     );
 
@@ -235,11 +244,13 @@ describe('SharedFolderPage — tự động cập nhật ngầm khi file trong f
     render(
       <ThemeProvider>
         <ToastProvider>
-          <MemoryRouter initialEntries={['/share/f/f1/d1']}>
-            <Routes>
-              <Route path="/share/f/:id/:docId" element={<SharedFolderPage />} />
-            </Routes>
-          </MemoryRouter>
+          <ConfirmProvider>
+            <MemoryRouter initialEntries={['/share/f/f1/d1']}>
+              <Routes>
+                <Route path="/share/f/:id/:docId" element={<SharedFolderPage />} />
+              </Routes>
+            </MemoryRouter>
+          </ConfirmProvider>
         </ToastProvider>
       </ThemeProvider>,
     );
