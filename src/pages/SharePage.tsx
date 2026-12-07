@@ -24,6 +24,8 @@ import Spinner from '../components/Spinner';
 import EmptyState from '../components/EmptyState';
 import ReadingPreferencesModal from '../components/reading/ReadingPreferencesModal';
 import TableOfContents from '../components/reading/TableOfContents';
+import PresenceAvatars from '../components/PresenceAvatars';
+import { useDocPresence } from '../hooks/useDocPresence';
 import { useReadingPreferences } from '../hooks/useReadingPreferences';
 import { extractTocFromHtml, extractTocFromMarkdown } from '../lib/toc';
 import { downloadDocument } from '../lib/downloadHelpers';
@@ -286,6 +288,15 @@ export default function SharePage() {
     return [];
   }, [doc]);
 
+  // Theo dõi những người đang cùng xem tài liệu này theo thời gian thực
+  const presence = useDocPresence({
+    roomType: 'd',
+    itemId: doc?.id,
+    enabled: state === 'ready' && Boolean(doc),
+    isOwner,
+    displayName: isOwner ? auth?.currentUser?.displayName : undefined,
+  });
+
   return (
     <div
       className="container share-view"
@@ -316,6 +327,9 @@ export default function SharePage() {
         )}
 
         <div className="share-header-actions" style={{ position: 'relative' }}>
+          {/* Cụm avatar người đang cùng xem realtime */}
+          <PresenceAvatars viewers={presence.viewers} others={presence.others} />
+
           {/* Nút bật/tắt mục lục TOC nếu bài viết có heading */}
           {tocItems.length > 0 && (
             <button

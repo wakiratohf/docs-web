@@ -34,6 +34,8 @@ import SkillCard from '../components/SkillCard';
 import ReadingPreferencesModal from '../components/reading/ReadingPreferencesModal';
 import TableOfContents from '../components/reading/TableOfContents';
 import PrevNextDocNav from '../components/reading/PrevNextDocNav';
+import PresenceAvatars from '../components/PresenceAvatars';
+import { useDocPresence } from '../hooks/useDocPresence';
 import { useReadingPreferences } from '../hooks/useReadingPreferences';
 import { extractTocFromHtml, extractTocFromMarkdown } from '../lib/toc';
 import { downloadDocument } from '../lib/downloadHelpers';
@@ -379,6 +381,15 @@ export default function SharedFolderPage() {
   const currentSkill = docId ? payload?.skills?.[docId] : undefined;
   useDocumentTitle(current?.title ?? currentSkill?.title ?? payload?.folder.name);
 
+  // Theo dõi người đang cùng xem tài liệu (hoặc skill) hiện tại bên trong folder chia sẻ
+  const presence = useDocPresence({
+    roomType: currentSkill ? 'skill' : 'd',
+    itemId: current?.id ?? currentSkill?.id,
+    enabled: state === 'ready' && Boolean(current || currentSkill),
+    isOwner,
+    displayName: isOwner ? auth?.currentUser?.displayName : undefined,
+  });
+
   // Trích xuất mục lục TOC cho bài đọc hiện tại
   const tocItems = useMemo(() => {
     if (!current || !current.content) return [];
@@ -451,6 +462,9 @@ export default function SharedFolderPage() {
           </Link>
         )}
         <div className="share-header-actions" style={{ position: 'relative' }}>
+          {/* Cụm avatar người đang cùng xem tài liệu/skill này */}
+          <PresenceAvatars viewers={presence.viewers} others={presence.others} />
+
           {/* Nút mục lục TOC khi bài có heading */}
           {current && tocItems.length > 0 && (
             <button

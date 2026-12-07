@@ -20,6 +20,12 @@ vi.mock('firebase/database', () => ({
   ref: vi.fn((_db: unknown, path = '') => ({ __path: path })),
   onValue: vi.fn(() => () => {}),
   update: vi.fn(() => Promise.resolve()),
+  set: vi.fn(() => Promise.resolve()),
+  remove: vi.fn(() => Promise.resolve()),
+  onDisconnect: vi.fn(() => ({
+    remove: vi.fn(() => Promise.resolve()),
+    cancel: vi.fn(() => Promise.resolve()),
+  })),
 }));
 
 function makeFolder(overrides: Partial<Folder> = {}): Folder {
@@ -56,7 +62,11 @@ function emitSharedFolder(
   } | null,
 ) {
   const calls = vi.mocked(onValue).mock.calls;
-  const latestCall = calls[calls.length - 1];
+  const sharedCalls = calls.filter((c) => {
+    const target = c[0] as unknown as { __path?: string };
+    return typeof target?.__path === 'string' && target.__path.startsWith('shared/f/');
+  });
+  const latestCall = sharedCalls[sharedCalls.length - 1];
   const callback = latestCall[1];
   act(() => {
     callback({ val: () => payload } as never);

@@ -22,6 +22,12 @@ vi.mock('firebase/database', () => ({
   onValue: vi.fn(() => () => {}),
   get: vi.fn(() => Promise.resolve({ val: () => null })),
   update: vi.fn(() => Promise.resolve()),
+  set: vi.fn(() => Promise.resolve()),
+  remove: vi.fn(() => Promise.resolve()),
+  onDisconnect: vi.fn(() => ({
+    remove: vi.fn(() => Promise.resolve()),
+    cancel: vi.fn(() => Promise.resolve()),
+  })),
 }));
 
 function makeDoc(overrides: Partial<DocItem> = {}): DocItem {
@@ -56,7 +62,11 @@ function renderSharePage(docId = 'd1') {
 
 function emitSharedDoc(payload: { document: DocItem; ownerId: string } | null) {
   const calls = vi.mocked(onValue).mock.calls;
-  const latestCall = calls[calls.length - 1];
+  const sharedCalls = calls.filter((c) => {
+    const target = c[0] as unknown as { __path?: string };
+    return typeof target?.__path === 'string' && target.__path.startsWith('shared/d/');
+  });
+  const latestCall = sharedCalls[sharedCalls.length - 1];
   const callback = latestCall[1];
   act(() => {
     callback({ val: () => payload } as never);

@@ -18,7 +18,10 @@ import {
 } from 'lucide-react';
 import type { DocItem, DocumentType } from '../types';
 import { useDocuments } from '../context/DocumentsContext';
+import { useAuth } from '../auth/useAuth';
 import SharePopover from './SharePopover';
+import PresenceAvatars from './PresenceAvatars';
+import { useDocPresence } from '../hooks/useDocPresence';
 import ActionMenu from './ActionMenu';
 import AccountMenu from './AccountMenu';
 import { useToast } from '../context/ToastContext';
@@ -143,6 +146,15 @@ export default function DocumentEditor({ doc }: { doc: DocItem }) {
   const shareUrl = `${window.location.origin}/share/d/${doc.id}`;
   const sharedAncestors = getSharedAncestors(folders, doc.folderId);
   const isFolderShared = sharedAncestors.length > 0;
+  const { user } = useAuth();
+  // Chỉ mở kênh presence khi tài liệu đang được chia sẻ (trực tiếp hoặc qua folder cha).
+  const presence = useDocPresence({
+    roomType: 'd',
+    itemId: doc.id,
+    enabled: Boolean(doc.isShared) || isFolderShared,
+    isOwner: true,
+    displayName: user?.displayName,
+  });
 
   // Auto-save có debounce ~600ms.
   const timer = useRef<number | undefined>(undefined);
@@ -532,6 +544,8 @@ export default function DocumentEditor({ doc }: { doc: DocItem }) {
           minMenuWidth={220}
           triggerIcon={<FolderOpen size={14} />}
         />
+        {/* Người đang xem tài liệu theo thời gian thực (chỉ hiện khi có người khác) */}
+        <PresenceAvatars viewers={presence.viewers} others={presence.others} />
         {/* Bấm nút chia sẻ chỉ MỞ bảng chia sẻ; bật công khai phải bấm rõ trong bảng.
             Flush auto-save trước để bản công khai nhận nội dung mới nhất. */}
         <SharePopover

@@ -7,7 +7,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useDocuments } from '../context/DocumentsContext';
+import { useAuth } from '../auth/useAuth';
 import SharePopover from '../components/SharePopover';
+import PresenceAvatars from '../components/PresenceAvatars';
+import { useDocPresence } from '../hooks/useDocPresence';
 import { useConfirm } from '../context/ConfirmContext';
 import AccountMenu from '../components/AccountMenu';
 import ActionMenu from '../components/ActionMenu';
@@ -34,13 +37,24 @@ export default function SkillDetailPage() {
   const { id } = useParams();
   const { skills, folders, loading, deleteSkill, toggleShareSkill } =
     useDocuments();
+  const { user } = useAuth();
   const confirm = useConfirm();
   const navigate = useNavigate();
   const [editOpen, setEditOpen] = useState(false);
 
   const skill = skills.find((s) => s.id === id);
   const folder = skill ? folders.find((f) => f.id === skill.folderId) : undefined;
+  const sharedAncestors = skill ? getSharedAncestors(folders, skill.folderId) : [];
   useDocumentTitle(skill?.title);
+
+  // Theo dõi người đang xem skill khi đang bật chia sẻ (trực tiếp hoặc qua folder cha)
+  const presence = useDocPresence({
+    roomType: 'skill',
+    itemId: skill?.id,
+    enabled: Boolean(skill && (skill.isShared || sharedAncestors.length > 0)),
+    isOwner: true,
+    displayName: user?.displayName,
+  });
 
   const backLink = (
     <Link
@@ -84,7 +98,6 @@ export default function SkillDetailPage() {
   };
 
   const shareUrl = `${window.location.origin}/share/skill/${skill.id}`;
-  const sharedAncestors = getSharedAncestors(folders, skill.folderId);
 
   const sizeLabel = formatSize(skill.fileSize);
 
@@ -97,6 +110,7 @@ export default function SkillDetailPage() {
           <span>Chi tiết skill</span>
         </h1>
         <div className="user-box">
+          <PresenceAvatars viewers={presence.viewers} others={presence.others} />
           <button
             type="button"
             className="btn-icon"

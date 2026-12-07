@@ -82,6 +82,36 @@
           }
         }
       }
+    },
+    "presence": {
+      "$type": {
+        "$id": {
+          ".read": true,
+          ".validate": "$type === 'd' || $type === 'skill'",
+          "$sessionId": {
+            ".write": true,
+            ".validate": "!newData.exists() || newData.hasChildren(['name', 'avatar', 'color', 'joinedAt'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+            },
+            "avatar": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
+            },
+            "color": {
+              ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+            },
+            "joinedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "isOwner": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
     }
   }
 }

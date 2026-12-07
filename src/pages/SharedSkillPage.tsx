@@ -3,9 +3,12 @@ import { Link, useParams } from 'react-router-dom';
 import { onValue, ref } from 'firebase/database';
 import { Download, FileX } from 'lucide-react';
 import { db } from '../lib/firebase';
+import { useAuth } from '../auth/useAuth';
 import type { SkillItem } from '../types';
 import MarkdownPreview from '../components/MarkdownPreview';
 import SkillPrompts from '../components/SkillPrompts';
+import PresenceAvatars from '../components/PresenceAvatars';
+import { useDocPresence } from '../hooks/useDocPresence';
 import ThemeToggle from '../components/ThemeToggle';
 import Spinner from '../components/Spinner';
 import EmptyState from '../components/EmptyState';
@@ -26,8 +29,19 @@ export default function SharedSkillPage() {
   const { id } = useParams();
   const [state, setState] = useState<ViewState>('loading');
   const [skill, setSkill] = useState<SkillItem | null>(null);
+  const [ownerId, setOwnerId] = useState<string | null>(null);
+  const { user } = useAuth();
   const { fontPx, control } = useFontScale();
   useDocumentTitle(skill?.title);
+
+  const isOwner = Boolean(user?.uid && ownerId && user.uid === ownerId);
+  const presence = useDocPresence({
+    roomType: 'skill',
+    itemId: skill?.id,
+    enabled: state === 'ready' && Boolean(skill),
+    isOwner,
+    displayName: isOwner ? user?.displayName : undefined,
+  });
 
   // Lắng nghe realtime (onValue) trên shared/skill/{id} để tự động cập nhật ngầm
   // khi chủ sở hữu sửa nội dung, thay file nén hoặc tắt chia sẻ.
@@ -44,9 +58,11 @@ export default function SharedSkillPage() {
         const val = snap.val() as SharedSkillPayload | null;
         if (!val || !val.skill) {
           setSkill(null);
+          setOwnerId(null);
           setState('notfound');
           return;
         }
+        setOwnerId(val.ownerId);
         setSkill(val.skill);
         setState('ready');
       },
@@ -67,6 +83,7 @@ export default function SharedSkillPage() {
       <header className="share-header">
         <Link to="/" className="brand">📄 Docs Web</Link>
         <div className="share-header-actions">
+          <PresenceAvatars viewers={presence.viewers} others={presence.others} />
           {state === 'ready' && skill && control}
           <ThemeToggle />
           <span className="badge badge-shared">Chia sẻ công khai · chỉ đọc</span>

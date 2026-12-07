@@ -5272,3 +5272,192 @@ mark.hl-orange {
   -webkit-appearance: none;
   appearance: none;
 }
+
+
+/* ============================================================
+   REALTIME PRESENCE — Cụm avatar người đang xem (kiểu Google Docs)
+   ============================================================ */
+.presence-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.presence-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 2px 8px 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease),
+    box-shadow 0.16s var(--ease);
+}
+
+.presence-trigger:hover,
+.presence-trigger.is-open {
+  background: var(--hover-bg);
+  border-color: var(--primary);
+}
+
+.presence-trigger:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.presence-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22);
+  flex-shrink: 0;
+  animation: presencePulse 2.2s ease-in-out infinite;
+}
+
+@keyframes presencePulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.06);
+  }
+}
+
+.presence-stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.presence-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--card);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1;
+  user-select: none;
+  flex-shrink: 0;
+  transition: transform 0.16s var(--ease);
+}
+
+.presence-stack .presence-avatar + .presence-avatar {
+  margin-left: -7px;
+}
+
+.presence-trigger:hover .presence-avatar {
+  transform: translateY(-1px);
+}
+
+.presence-avatar-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.presence-avatar-more {
+  background: var(--subtle);
+  color: var(--text);
+  border-color: var(--border);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.presence-avatar-sm {
+  width: 26px;
+  height: 26px;
+  border-width: 0;
+}
+
+.presence-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 230px;
+  max-width: 300px;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  background: var(--dropdown-bg);
+  border: 1px solid var(--dropdown-border);
+  box-shadow: var(--dropdown-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  z-index: 1000;
+  animation: readingPopIn 0.16s var(--ease);
+}
+
+.presence-popover-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+
+.presence-popover-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+
+.presence-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.presence-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.presence-list-item:hover {
+  background: var(--dropdown-item-hover);
+}
+
+.presence-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presence-role-tag {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--hover-bg);
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.presence-role-owner {
+  color: #16a34a;
+  background: rgba(34, 197, 94, 0.14);
+}
