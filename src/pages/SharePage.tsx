@@ -119,10 +119,10 @@ export default function SharePage() {
     quickSaveTimerRef.current = window.setTimeout(() => setQuickSaveState('idle'), 2500);
   }, []);
 
-  // Tự thoát chế độ chỉnh sửa nếu chủ sở hữu vừa tắt quyền sửa công khai.
+  // Tự thoát chế độ chỉnh sửa nếu không còn là chủ sở hữu hoặc chủ sở hữu vừa tắt quyền sửa công khai.
   useEffect(() => {
-    if (!canPublicEdit && editing) setEditing(false);
-  }, [canPublicEdit, editing]);
+    if ((!canPublicEdit || !isOwner) && editing) setEditing(false);
+  }, [canPublicEdit, isOwner, editing]);
 
   // Bộ tùy chỉnh đọc công thái học (Font, Giấy ngà, Cỡ chữ, Giãn dòng, Chiều rộng)
   const { prefs, updatePrefs, resetPrefs, containerAttributes } = useReadingPreferences();
@@ -446,7 +446,7 @@ export default function SharePage() {
           {canPublicEdit && !editing && (
             <PublicEditBanner
               saveState={quickSaveState}
-              onStartEdit={() => setEditing(true)}
+              onStartEdit={isOwner ? () => setEditing(true) : undefined}
               onReset={
                 doc.type === 'html' || doc.type === 'markdown'
                   ? () => void handleResetFormData()
@@ -455,7 +455,7 @@ export default function SharePage() {
             />
           )}
 
-          {editing && canPublicEdit ? (
+          {editing && isOwner && canPublicEdit ? (
             <PublicDocEditor
               key={doc.id}
               doc={doc}

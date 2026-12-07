@@ -163,39 +163,36 @@ describe('SharePage — tự động cập nhật ngầm khi file thay đổi / 
     expect(screen.getByText('Tài liệu không khả dụng')).toBeTruthy();
   });
 
-  it('khi bật allowPublicEdit: người xem không đăng nhập sửa nội dung và lưu trực tiếp lên Firebase', () => {
+  it('khi bật allowPublicEdit: người xem nặc danh KHÔNG thấy nút Chỉnh sửa, nhưng tick checklist vẫn lưu thẳng lên Firebase', () => {
     renderSharePage('d1');
 
     emitSharedDoc({
       ownerId: 'owner-1',
       document: makeDoc({
         type: 'markdown',
-        content: 'Nội dung gốc',
+        content: '- [ ] Mục 1\n- [ ] Mục 2',
         allowPublicEdit: true,
       }),
     });
 
     expect(screen.getByText('Công khai · Cho phép sửa')).toBeTruthy();
-    expect(screen.getByRole('note', { name: 'Chế độ chỉnh sửa công khai' })).toBeTruthy();
-    expect(screen.getByText('Tài liệu cho phép chỉnh sửa & tự động lưu ngay')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Chỉnh sửa/ }));
+    expect(screen.getByRole('note', { name: 'Chế độ lưu thay đổi công khai' })).toBeTruthy();
+    expect(screen.getByText('Tài liệu tự động lưu các thay đổi')).toBeTruthy();
+    // Ẩn nút Chỉnh sửa với người mở nặc danh
+    expect(screen.queryByRole('button', { name: /Chỉnh sửa/ })).toBeNull();
 
-    const textarea = screen.getByRole('textbox', { name: 'Nội dung tài liệu' });
-    fireEvent.change(textarea, { target: { value: 'Nội dung do khách nhập' } });
-
-    // Bấm "Xem trước" sẽ flush ngay thay đổi lên Firebase (không chờ debounce)
-    // và chỉ có đúng 1 nút "Xem trước" trên giao diện (không trùng lặp)
-    fireEvent.click(screen.getByRole('button', { name: /Xem trước/ }));
+    // Tick checkbox ở chế độ xem vẫn lưu thẳng lên Firebase (không dùng localStorage)
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[0]);
 
     expect(update).toHaveBeenCalled();
     const writes = vi.mocked(update).mock.calls[0][1] as Record<string, unknown>;
-    expect(writes['shared/d/d1/document/content']).toBe('Nội dung do khách nhập');
+    expect(writes['shared/d/d1/document/content']).toContain('- [x] Mục 1');
     expect(typeof writes['shared/d/d1/document/updatedAt']).toBe('string');
-    // Không lưu vào localStorage vì đã đồng bộ thẳng lên server
     expect(getStoredSharedContent('d1')).toBeNull();
   });
 
-  it('tự thoát chế độ chỉnh sửa nếu chủ sở hữu tắt allowPublicEdit', () => {
+  it('ẩn banner lưu thay đổi công khai nếu chủ sở hữu tắt allowPublicEdit', () => {
     renderSharePage('d1');
 
     emitSharedDoc({
@@ -207,8 +204,7 @@ describe('SharePage — tự động cập nhật ngầm khi file thay đổi / 
       }),
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Chỉnh sửa/ }));
-    expect(screen.getByRole('textbox', { name: 'Nội dung tài liệu' })).toBeTruthy();
+    expect(screen.getByRole('note', { name: 'Chế độ lưu thay đổi công khai' })).toBeTruthy();
 
     // Chủ sở hữu tắt quyền sửa công khai
     emitSharedDoc({
@@ -220,7 +216,7 @@ describe('SharePage — tự động cập nhật ngầm khi file thay đổi / 
       }),
     });
 
-    expect(screen.queryByRole('textbox', { name: 'Nội dung tài liệu' })).toBeNull();
+    expect(screen.queryByRole('note', { name: 'Chế độ lưu thay đổi công khai' })).toBeNull();
     expect(screen.getByText('Chia sẻ công khai · chỉ đọc')).toBeTruthy();
   });
 

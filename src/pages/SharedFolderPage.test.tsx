@@ -240,7 +240,7 @@ describe('SharedFolderPage — tự động cập nhật ngầm khi file trong f
     expect(screen.getByText('Nội dung bài viết đặc tả kỹ thuật')).toBeTruthy();
   });
 
-  it('khi tài liệu trong folder bật allowPublicEdit: khách sửa nội dung sẽ ghi lên cả shared/f và shared/d', () => {
+  it('khi tài liệu trong folder bật allowPublicEdit: khách nặc danh không thấy nút Chỉnh sửa nhưng tick checklist lưu thẳng lên Firebase', () => {
     render(
       <ThemeProvider>
         <ToastProvider>
@@ -262,7 +262,7 @@ describe('SharedFolderPage — tự động cập nhật ngầm khi file trong f
         d1: makeDoc({
           id: 'd1',
           type: 'markdown',
-          content: 'Nội dung ban đầu',
+          content: '- [ ] Việc 1\n- [ ] Việc 2',
           isShared: true,
           allowPublicEdit: true,
         }),
@@ -270,17 +270,14 @@ describe('SharedFolderPage — tự động cập nhật ngầm khi file trong f
     });
 
     expect(screen.getByText('Công khai · Cho phép sửa')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Chỉnh sửa/ }));
+    expect(screen.queryByRole('button', { name: /Chỉnh sửa/ })).toBeNull();
 
-    const textarea = screen.getByRole('textbox', { name: 'Nội dung tài liệu' });
-    fireEvent.change(textarea, { target: { value: 'Nội dung khách sửa trong folder' } });
-    fireEvent.click(screen.getByRole('button', { name: /Xem trước/ }));
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[0]);
 
     expect(update).toHaveBeenCalled();
     const firstWrites = vi.mocked(update).mock.calls[0][1] as Record<string, unknown>;
-    expect(firstWrites['shared/f/f1/documents/d1/content']).toBe(
-      'Nội dung khách sửa trong folder',
-    );
+    expect(firstWrites['shared/f/f1/documents/d1/content']).toContain('- [x] Việc 1');
     expect(typeof firstWrites['shared/f/f1/documents/d1/updatedAt']).toBe('string');
   });
 });

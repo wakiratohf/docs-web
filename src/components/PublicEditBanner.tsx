@@ -12,17 +12,17 @@ export default function PublicEditBanner({
   onReset,
 }: {
   saveState: 'idle' | 'saving' | 'saved';
-  onStartEdit: () => void;
+  onStartEdit?: () => void;
   onReset?: () => void;
 }) {
   return (
-    <div className="public-edit-banner" role="note" aria-label="Chế độ chỉnh sửa công khai">
+    <div className="public-edit-banner" role="note" aria-label="Chế độ lưu thay đổi công khai">
       <div className="public-edit-banner-body">
         <span className="public-edit-dot" aria-hidden="true" />
         <div className="public-edit-banner-text">
-          <strong>Tài liệu cho phép chỉnh sửa &amp; tự động lưu ngay</strong>
+          <strong>Tài liệu tự động lưu các thay đổi</strong>
           <span>
-            Mọi thay đổi bạn nhập, tick chọn (checkbox, radio, checklist) hoặc tô sáng sẽ được lưu trực tiếp mà không cần đăng nhập.
+            Mọi lựa chọn (checkbox, radio, checklist), dữ liệu điền hoặc tô sáng sẽ được tự động lưu ngay — không cần đăng nhập.
           </span>
         </div>
       </div>
@@ -53,14 +53,16 @@ export default function PublicEditBanner({
             <RotateCcw size={15} aria-hidden="true" /> Đặt lại
           </button>
         )}
-        <button
-          type="button"
-          className="btn-icon primary"
-          onClick={onStartEdit}
-          title="Mở trình soạn thảo để chỉnh sửa nội dung tài liệu"
-        >
-          <Pencil size={15} aria-hidden="true" /> Chỉnh sửa
-        </button>
+        {onStartEdit && (
+          <button
+            type="button"
+            className="btn-icon primary"
+            onClick={onStartEdit}
+            title="Mở trình soạn thảo để chỉnh sửa nội dung gốc của tài liệu"
+          >
+            <Pencil size={15} aria-hidden="true" /> Chỉnh sửa
+          </button>
+        )}
       </div>
     </div>
   );

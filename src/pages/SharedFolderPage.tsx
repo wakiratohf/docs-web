@@ -339,8 +339,8 @@ export default function SharedFolderPage() {
     setQuickSaveState('idle');
   }, [docId]);
   useEffect(() => {
-    if (!canPublicEditCurrent && editing) setEditing(false);
-  }, [canPublicEditCurrent, editing]);
+    if ((!canPublicEditCurrent || !isOwner) && editing) setEditing(false);
+  }, [canPublicEditCurrent, isOwner, editing]);
 
   const subfolders = useMemo(
     () =>
@@ -739,7 +739,7 @@ export default function SharedFolderPage() {
                 {canPublicEditCurrent && !editing && (
                   <PublicEditBanner
                     saveState={quickSaveState}
-                    onStartEdit={() => setEditing(true)}
+                    onStartEdit={isOwner ? () => setEditing(true) : undefined}
                     onReset={
                       current.type === 'html' || current.type === 'markdown'
                         ? () => void handleResetFormData(current)
@@ -748,7 +748,7 @@ export default function SharedFolderPage() {
                   />
                 )}
 
-                {editing && canPublicEditCurrent ? (
+                {editing && isOwner && canPublicEditCurrent ? (
                   <PublicDocEditor
                     key={current.id}
                     doc={current}
