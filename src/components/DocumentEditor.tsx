@@ -786,7 +786,7 @@ export default function DocumentEditor({ doc }: { doc: DocItem }) {
                   {showToc && tocItems.length > 0 && (
                     <TableOfContents items={tocItems} onClose={() => setShowToc(false)} />
                   )}
-                  <HtmlDocument value={content} />
+                  <HtmlDocument value={content} onContentChange={onContent} />
                 </div>
               </div>
             </FullscreenViewer>

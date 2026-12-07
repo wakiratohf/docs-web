@@ -438,7 +438,10 @@ export default function SharePage() {
                   onContentChange={handleContentChange}
                 />
               ) : doc.type === 'html' ? (
-                <HtmlDocument value={doc.content} />
+                <HtmlDocument
+                  value={doc.content}
+                  onContentChange={isOwner || canPublicEdit ? handleContentChange : undefined}
+                />
               ) : (
                 <MarkdownPreview
                   content={doc.content}

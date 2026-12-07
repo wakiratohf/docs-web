@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, act, cleanup } from '@testing-library/react';
 import HtmlDocument from './HtmlDocument';
 
@@ -81,5 +81,45 @@ describe('HtmlDocument', () => {
     });
 
     expect(iframe.style.height).toBe('200px');
+  });
+
+  it('chèn script đồng bộ form khi có onContentChange và gọi onContentChange mà không reload srcDoc', () => {
+    const initialHtml =
+      '<form><input type="checkbox" id="cb1"><input type="radio" name="r" value="1" checked><input type="radio" name="r" value="2"></form>';
+    const onContentChange = vi.fn();
+
+    const { rerender } = render(
+      <HtmlDocument value={initialHtml} onContentChange={onContentChange} />,
+    );
+
+    const iframe = screen.getByTitle('Nội dung HTML') as HTMLIFrameElement;
+    const initialSrcDoc = iframe.getAttribute('srcDoc') || '';
+    expect(initialSrcDoc).toContain('docs-html-form-change');
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            type: 'docs-html-form-change',
+            controls: [
+              { tag: 'input', type: 'checkbox', id: 'cb1', checked: true },
+              { tag: 'input', type: 'radio', name: 'r', rawValue: '1', checked: false },
+              { tag: 'input', type: 'radio', name: 'r', rawValue: '2', checked: true },
+            ],
+          },
+          source: iframe.contentWindow,
+        }),
+      );
+    });
+
+    expect(onContentChange).toHaveBeenCalledTimes(1);
+    const updatedHtml = onContentChange.mock.calls[0][0] as string;
+    expect(updatedHtml).toMatch(/id="cb1"[^>]*checked=""/);
+    expect(updatedHtml).toMatch(/value="2"[^>]*checked=""/);
+    expect(updatedHtml).not.toContain('docs-html-form-change');
+
+    // Echo ngược lại từ Firebase/parent không làm đổi srcDoc (tránh reload iframe)
+    rerender(<HtmlDocument value={updatedHtml} onContentChange={onContentChange} />);
+    expect(iframe.getAttribute('srcDoc')).toBe(initialSrcDoc);
   });
 });

@@ -731,7 +731,14 @@ export default function SharedFolderPage() {
                         }
                       />
                     ) : current.type === 'html' ? (
-                      <HtmlDocument value={current.content} />
+                      <HtmlDocument
+                        value={current.content}
+                        onContentChange={
+                          isOwner || canPublicEditCurrent
+                            ? (newContent) => handleDocContentChange(current, newContent)
+                            : undefined
+                        }
+                      />
                     ) : (
                       <MarkdownPreview
                         content={current.content}

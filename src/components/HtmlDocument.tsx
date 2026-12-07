@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { applyFormStateToHtml, type HtmlFormControlState } from '../lib/htmlFormState';
 
 /**
  * Script và Style chèn vào đầu <head> của iframe (chạy TRƯỚC mọi script của file HTML):
@@ -149,9 +150,84 @@ const RESIZE_OBSERVER_SCRIPT = `<script>
 </script>`;
 
 /**
+ * Script lắng nghe thao tác trên form (checkbox, radio, input, textarea, select)
+ * bên trong iframe và gửi trạng thái ra trang cha qua postMessage để lưu ngay.
+ * - Sự kiện `change` (tick checkbox, chọn radio, đổi select): gửi ngay ở tick kế tiếp (0ms)
+ *   để các handler JS riêng của file HTML chạy xong trước rồi mới chụp trạng thái.
+ * - Sự kiện `input` (gõ chữ vào text/textarea): debounce 300ms để tránh spam Firebase.
+ */
+const FORM_SYNC_SCRIPT = `<script>
+(function() {
+  var inputTimer = null;
+  function collectControls() {
+    var nodes = document.querySelectorAll('input, textarea, select');
+    var list = [];
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var tag = el.tagName.toLowerCase();
+      var item = { tag: tag };
+      if (el.id) item.id = el.id;
+      if (el.name) item.name = el.name;
+      if (tag === 'input') {
+        var t = (el.getAttribute('type') || 'text').toLowerCase();
+        item.type = t;
+        if (t === 'checkbox' || t === 'radio') {
+          item.checked = Boolean(el.checked);
+          item.rawValue = el.getAttribute('value') !== null ? el.getAttribute('value') : 'on';
+        } else if (t !== 'file' && t !== 'password' && t !== 'button' && t !== 'submit' && t !== 'reset' && t !== 'image') {
+          item.value = el.value;
+        }
+      } else if (tag === 'textarea') {
+        item.value = el.value;
+      } else if (tag === 'select') {
+        var sel = [];
+        for (var j = 0; j < el.options.length; j++) {
+          if (el.options[j].selected) sel.push(j);
+        }
+        item.selectedIndices = sel;
+      }
+      list.push(item);
+    }
+    return list;
+  }
+
+  function sendFormState() {
+    try {
+      window.parent.postMessage({
+        type: 'docs-html-form-change',
+        controls: collectControls()
+      }, '*');
+    } catch (e) {}
+  }
+
+  document.addEventListener('change', function(e) {
+    var t = e.target;
+    if (!t || !t.tagName) return;
+    var tag = t.tagName.toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+      clearTimeout(inputTimer);
+      setTimeout(sendFormState, 0);
+    }
+  }, true);
+
+  document.addEventListener('input', function(e) {
+    var t = e.target;
+    if (!t || !t.tagName) return;
+    var tag = t.tagName.toLowerCase();
+    if (tag === 'input' || tag === 'textarea') {
+      var type = tag === 'input' ? (t.getAttribute('type') || 'text').toLowerCase() : '';
+      if (type === 'checkbox' || type === 'radio') return;
+      clearTimeout(inputTimer);
+      inputTimer = setTimeout(sendFormState, 300);
+    }
+  }, true);
+})();
+</script>`;
+
+/**
  * Chèn script phụ trợ vào nội dung HTML mà không làm hỏng cấu trúc HTML.
  */
-function prepareHtmlDoc(raw: string): string {
+function prepareHtmlDoc(raw: string, enableFormSync: boolean): string {
   if (!raw) return raw;
   let html = raw;
 
@@ -164,14 +240,17 @@ function prepareHtmlDoc(raw: string): string {
     html = `<head>${HEAD_PREPARATION_SCRIPT}</head>\n${html}`;
   }
 
-  // 2. Chèn Resize Script vào cuối tài liệu
+  // 2. Chèn Resize Script (+ Form Sync Script nếu bật) vào cuối tài liệu
+  const footerScripts = enableFormSync
+    ? `${RESIZE_OBSERVER_SCRIPT}\n${FORM_SYNC_SCRIPT}`
+    : RESIZE_OBSERVER_SCRIPT;
   if (/<\/body>/i.test(html)) {
-    return html.replace(/<\/body>/i, `${RESIZE_OBSERVER_SCRIPT}</body>`);
+    return html.replace(/<\/body>/i, `${footerScripts}</body>`);
   }
   if (/<\/html>/i.test(html)) {
-    return html.replace(/<\/html>/i, `${RESIZE_OBSERVER_SCRIPT}</html>`);
+    return html.replace(/<\/html>/i, `${footerScripts}</html>`);
   }
-  return `${html}\n${RESIZE_OBSERVER_SCRIPT}`;
+  return `${html}\n${footerScripts}`;
 }
 
 /**
@@ -195,22 +274,74 @@ function prepareHtmlDoc(raw: string): string {
  * Chiều cao iframe được cập nhật tự động theo nội dung thật qua postMessage từ
  * script phụ trợ, giúp không bị sinh thanh cuộn riêng lồng bên trong.
  */
-export default function HtmlDocument({ value }: { value: string }) {
+export default function HtmlDocument({
+  value,
+  onContentChange,
+}: {
+  value: string;
+  onContentChange?: (nextHtml: string) => void;
+}) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(200);
+  // Tách `renderedValue` khỏi `value` để bỏ qua echo do chính form trong iframe vừa gửi lên:
+  // tránh reload lại toàn bộ iframe (gây giật trang & mất focus khi đang tick/nhập form).
+  const [renderedValue, setRenderedValue] = useState(value);
+  const latestRawRef = useRef(value);
+  const lastCommittedRef = useRef(value);
+  const inFlightRef = useRef(new Set<string>());
+  const onContentChangeRef = useRef(onContentChange);
+  onContentChangeRef.current = onContentChange;
 
-  const srcDoc = useMemo(() => prepareHtmlDoc(value), [value]);
+  useEffect(() => {
+    latestRawRef.current = value;
+    if (value === lastCommittedRef.current) {
+      inFlightRef.current.clear();
+      return;
+    }
+    if (inFlightRef.current.has(value)) {
+      inFlightRef.current.delete(value);
+      return;
+    }
+    inFlightRef.current.clear();
+    lastCommittedRef.current = value;
+    setRenderedValue(value);
+  }, [value]);
+
+  const enableFormSync = Boolean(onContentChange);
+  const srcDoc = useMemo(
+    () => prepareHtmlDoc(renderedValue, enableFormSync),
+    [renderedValue, enableFormSync],
+  );
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      // Chỉ nhận thông điệp kích thước xuất phát từ chính iframe này
+      // Chỉ nhận thông điệp xuất phát từ chính iframe này
+      if (event.source !== ref.current?.contentWindow) return;
+
       if (
-        event.source === ref.current?.contentWindow &&
         event.data?.type === 'docs-html-frame-resize' &&
         typeof event.data.height === 'number' &&
         event.data.height > 0
       ) {
         setHeight(event.data.height);
+        return;
+      }
+
+      if (
+        event.data?.type === 'docs-html-form-change' &&
+        Array.isArray(event.data.controls) &&
+        onContentChangeRef.current
+      ) {
+        const nextHtml = applyFormStateToHtml(
+          latestRawRef.current,
+          event.data.controls as HtmlFormControlState[],
+        );
+        if (nextHtml !== latestRawRef.current) {
+          latestRawRef.current = nextHtml;
+          lastCommittedRef.current = nextHtml;
+          inFlightRef.current.add(nextHtml);
+          onContentChangeRef.current(nextHtml);
+        }
       }
     };
 

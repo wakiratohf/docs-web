@@ -20,7 +20,7 @@ export default function PublicEditBanner({
         <div className="public-edit-banner-text">
           <strong>Tài liệu cho phép chỉnh sửa &amp; tự động lưu ngay</strong>
           <span>
-            Mọi thay đổi bạn nhập, tick checklist hoặc tô sáng sẽ được lưu trực tiếp mà không cần đăng nhập.
+            Mọi thay đổi bạn nhập, tick chọn (checkbox, radio, checklist) hoặc tô sáng sẽ được lưu trực tiếp mà không cần đăng nhập.
           </span>
         </div>
       </div>
